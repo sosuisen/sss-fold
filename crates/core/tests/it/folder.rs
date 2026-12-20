@@ -39,3 +39,20 @@ fn opening_a_folder_numbers_its_png_files_in_dictionary_order() {
         ["000-sample-a.png", "001-sample-b.png", "note.txt"]
     );
 }
+
+// すでに連番の付いたフォルダーを開いても、連番が二重に付かない。
+#[test]
+fn opening_a_numbered_folder_keeps_single_prefixes() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    Folder::open(dir.path()).unwrap();
+
+    let folder = Folder::open(dir.path()).unwrap();
+
+    assert_eq!(page_names(&folder), ["000-sample-a.png", "001-sample-b.png"]);
+    assert_eq!(
+        file_names(dir.path()),
+        ["000-sample-a.png", "001-sample-b.png"]
+    );
+}
