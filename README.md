@@ -1,6 +1,6 @@
 # sss-fold
 
-An imposition app built with [Freya](https://freyaui.dev). It shows the PNG files of a folder as pages, lets you reorder them, and exports them to a PDF.
+An imposition app built with [Freya](https://freyaui.dev). It shows the PNG files of a folder as pages, lets you reorder them, and exports them to a PDF or to numbered image files.
 
 ## Run
 
@@ -9,7 +9,7 @@ cargo run -p sss-fold
 cargo run -p sss-fold -- <folder>
 ```
 
-The app renames the PNG files in the opened folder. Each file name gets a number prefix such as `000-`.
+The app does not rename the PNG files. It saves the page order in `sss-fold.json` in the opened folder.
 
 ## Checks
 
