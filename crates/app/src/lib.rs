@@ -5,9 +5,12 @@ use std::{io, path::PathBuf, time::Duration};
 use freya::prelude::*;
 
 mod dialogs;
+mod zine_drawer;
 
+use bytes::Bytes;
 pub use dialogs::Dialogs;
-use sss_fold_core::{Folder, Page, PageId, export_numbered, export_pdf};
+use sss_fold_core::{Folder, Page, PageId, export_numbered, export_pdf, zine_thumbnail};
+pub use zine_drawer::ZineDrawer;
 
 const CELL_WIDTH: f32 = 180.;
 const CELL_HEIGHT: f32 = 250.;
@@ -45,12 +48,12 @@ impl Session {
         self.pages.set_if_modified(folder.pages().to_vec());
     }
 
-    fn export(mut self, out: PathBuf) {
+    fn export(mut self, out: PathBuf, drawer: &ZineDrawer) {
         let guard = self.folder.peek();
         let Some(folder) = guard.as_ref() else {
             return;
         };
-        match export_pdf(folder, &out) {
+        match export_pdf(folder, &out, &|path| drawer.draw(path)) {
             Ok(()) => self
                 .status
                 .set(format!("{} を書き出しました", out.display())),
@@ -58,12 +61,12 @@ impl Session {
         }
     }
 
-    fn export_numbered(mut self, out_dir: PathBuf) {
+    fn export_numbered(mut self, out_dir: PathBuf, drawer: &ZineDrawer) {
         let guard = self.folder.peek();
         let Some(folder) = guard.as_ref() else {
             return;
         };
-        match export_numbered(folder, &out_dir) {
+        match export_numbered(folder, &out_dir, &|path| drawer.draw(path)) {
             Ok(()) => self
                 .status
                 .set(format!("{} へ連番で書き出しました", out_dir.display())),
@@ -74,8 +77,9 @@ impl Session {
 
 /// Returns the root element of the app, which opens `initial_dir` at the start when given.
 ///
-/// The buttons ask `dialogs` for the folder to open and the file to export to.
-pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> impl IntoElement {
+/// The buttons ask `dialogs` for the folder to open and the file to export to. The exports draw
+/// `.zine` pages with `drawer`.
+pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs, drawer: ZineDrawer) -> impl IntoElement {
     let session = Session {
         folder: use_state(|| None),
         pages: use_state(Vec::new),
@@ -103,7 +107,11 @@ pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> impl IntoElement {
         .color((30, 30, 30))
         .on_global_file_hover(move |_| file_hover.set_if_modified(true))
         .on_global_file_hover_cancelled(move |_| file_hover.set_if_modified(false))
-        .child(Toolbar { session, dialogs })
+        .child(Toolbar {
+            session,
+            dialogs,
+            drawer,
+        })
         .child(Stage {
             session,
             hover_gap,
@@ -115,6 +123,7 @@ pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> impl IntoElement {
 struct Toolbar {
     session: Session,
     dialogs: Dialogs,
+    drawer: ZineDrawer,
 }
 
 impl Component for Toolbar {
@@ -123,6 +132,8 @@ impl Component for Toolbar {
         let open_dialogs = self.dialogs.clone();
         let export_dialogs = self.dialogs.clone();
         let numbered_dialogs = self.dialogs.clone();
+        let export_drawer = self.drawer.clone();
+        let numbered_drawer = self.drawer.clone();
         let has_pages = !session.pages.read().is_empty();
 
         rect()
@@ -148,9 +159,10 @@ impl Component for Toolbar {
                     .enabled(has_pages)
                     .on_press(move |_| {
                         let dialogs = export_dialogs.clone();
+                        let drawer = export_drawer.clone();
                         spawn(async move {
                             if let Some(file) = dialogs.save_pdf().await {
-                                session.export(file);
+                                session.export(file, &drawer);
                             }
                         });
                     })
@@ -161,9 +173,10 @@ impl Component for Toolbar {
                     .enabled(has_pages)
                     .on_press(move |_| {
                         let dialogs = numbered_dialogs.clone();
+                        let drawer = numbered_drawer.clone();
                         spawn(async move {
                             if let Some(dir) = dialogs.pick_numbered_dir().await {
-                                session.export_numbered(dir);
+                                session.export_numbered(dir, &drawer);
                             }
                         });
                     })
@@ -275,11 +288,10 @@ impl Component for PageCell {
                             .height(Size::fill())
                             .padding(6.)
                             .cross_align(Alignment::Center)
-                            .child(
-                                ImageViewer::new(self.path.clone())
-                                    .width(Size::fill())
-                                    .height(Size::px(CELL_HEIGHT - LABEL_HEIGHT - 12.)),
-                            )
+                            .child(Thumbnail {
+                                path: self.path.clone(),
+                                is_zine: self.page.is_zine(),
+                            })
                             .child(
                                 label()
                                     .text(name)
@@ -302,6 +314,44 @@ impl Component for PageCell {
                         hover_gap: self.hover_gap,
                     }),
             )
+    }
+}
+
+#[derive(PartialEq)]
+struct Thumbnail {
+    path: PathBuf,
+    is_zine: bool,
+}
+
+impl Component for Thumbnail {
+    fn render(&self) -> impl IntoElement {
+        let path = self.path.clone();
+        let is_zine = self.is_zine;
+        let zine_jpeg = use_hook(move || {
+            is_zine
+                .then(|| zine_thumbnail(&path).ok().flatten())
+                .flatten()
+                .map(Bytes::from)
+        });
+        let source = match zine_jpeg {
+            Some(jpeg) => Some(ImageSource::from((self.path.clone(), jpeg))),
+            None if is_zine => None,
+            None => Some(ImageSource::from(self.path.clone())),
+        };
+        let missing = source.is_none();
+
+        rect()
+            .width(Size::fill())
+            .height(Size::px(CELL_HEIGHT - LABEL_HEIGHT - 12.))
+            .center()
+            .map(source, |el, source| {
+                el.child(
+                    ImageViewer::new(source)
+                        .width(Size::fill())
+                        .height(Size::fill()),
+                )
+            })
+            .maybe(missing, |el| el.background((225, 225, 225)).child(".zine"))
     }
 }
 
