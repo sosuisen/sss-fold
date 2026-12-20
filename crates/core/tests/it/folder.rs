@@ -59,3 +59,21 @@ fn opening_a_numbered_folder_keeps_single_prefixes() {
         ["000-sample-a.png", "001-sample-b.png"]
     );
 }
+
+// ページを別のページ間へ移すと、順序とファイル名の連番が変わる。
+#[test]
+fn moving_a_page_changes_the_order_and_the_number_prefixes() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-c.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let last = folder.pages()[2].id();
+
+    folder.move_page(last, 0).unwrap();
+
+    let expected = ["000-sample-c.png", "001-sample-a.png", "002-sample-b.png"];
+    assert_eq!(page_names(&folder), expected);
+    assert_eq!(file_names(dir.path()), expected);
+    assert_eq!(folder.pages()[0].id(), last);
+}
