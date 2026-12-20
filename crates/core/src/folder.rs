@@ -6,12 +6,14 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 const ORDER_FILE: &str = "sss-fold.json";
+const PNG_EXTENSION: &str = "png";
+const ZINE_EXTENSION: &str = "zine";
 
 /// The identity of a page, which stays the same while the folder is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PageId(u64);
 
-/// One page of the imposition, backed by one PNG file.
+/// One page of the imposition, backed by one PNG file or one `.zine` file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     id: PageId,
@@ -28,6 +30,11 @@ impl Page {
     pub fn file_name(&self) -> &str {
         &self.file_name
     }
+
+    /// Returns whether the page is a `.zine` file of sss-zine.
+    pub fn is_zine(&self) -> bool {
+        has_extension(&self.file_name, ZINE_EXTENSION)
+    }
 }
 
 #[derive(Default, PartialEq, Serialize, Deserialize)]
@@ -35,7 +42,7 @@ struct Order {
     pages: Vec<String>,
 }
 
-/// A folder of PNG files, kept in page order.
+/// A folder of page files (PNG and `.zine`), kept in page order.
 ///
 /// The files are never renamed. The order is saved in `sss-fold.json` in the folder.
 #[derive(Debug)]
@@ -48,7 +55,7 @@ pub struct Folder {
 impl Folder {
     /// Opens a folder with its saved page order.
     ///
-    /// PNG files that are not in the saved order follow in dictionary order.
+    /// Page files that are not in the saved order follow in dictionary order.
     ///
     /// # Errors
     ///
@@ -77,7 +84,7 @@ impl Folder {
         &self.dir
     }
 
-    /// Drops the pages whose files are gone, appends new PNG files, and saves the order.
+    /// Drops the pages whose files are gone, appends new page files, and saves the order.
     ///
     /// New files are appended in dictionary order.
     ///
@@ -85,7 +92,7 @@ impl Folder {
     ///
     /// Returns an error when the folder cannot be read or the order cannot be saved.
     pub fn sync(&mut self) -> io::Result<()> {
-        let mut names = png_names(&self.dir)?;
+        let mut names = page_file_names(&self.dir)?;
         names.sort();
         self.pages.retain(|page| names.contains(&page.file_name));
         for name in names {
@@ -113,10 +120,10 @@ impl Folder {
         self.save_order()
     }
 
-    /// Copies PNG files into the folder as pages at the gap before the page at index `gap`.
+    /// Copies page files into the folder as pages at the gap before the page at index `gap`.
     ///
-    /// A gap past the last page means the end. Files that are not PNG are skipped. A file whose
-    /// name is taken is copied under a numbered name such as `name-2.png`.
+    /// A gap past the last page means the end. Files that are neither PNG nor `.zine` are
+    /// skipped. A file whose name is taken is copied under a numbered name such as `name-2.png`.
     ///
     /// # Errors
     ///
@@ -127,7 +134,7 @@ impl Folder {
             let Some(name) = source.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
-            if !is_png(name) {
+            if !is_page_file(name) {
                 continue;
             }
             let page = self.new_page(self.free_name(name));
@@ -139,7 +146,7 @@ impl Folder {
     }
 
     fn free_name(&self, name: &str) -> String {
-        let (stem, extension) = name.split_at(name.len() - ".png".len());
+        let (stem, extension) = name.split_at(name.rfind('.').unwrap_or(name.len()));
         let mut candidate = name.to_string();
         let mut number = 2;
         while self.dir.join(&candidate).exists() {
@@ -188,19 +195,25 @@ impl Folder {
     }
 }
 
-fn png_names(dir: &Path) -> io::Result<Vec<String>> {
+fn page_file_names(dir: &Path) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)? {
         let Ok(name) = entry?.file_name().into_string() else {
             continue;
         };
-        if is_png(&name) {
+        if is_page_file(&name) {
             names.push(name);
         }
     }
     Ok(names)
 }
 
-fn is_png(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".png")
+fn is_page_file(name: &str) -> bool {
+    has_extension(name, PNG_EXTENSION) || has_extension(name, ZINE_EXTENSION)
+}
+
+fn has_extension(name: &str, extension: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|found| found.eq_ignore_ascii_case(extension))
 }
