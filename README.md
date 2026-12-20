@@ -11,7 +11,6 @@ sss-fold is a simple tool that puts pages in order to make one booklet.
 A `.zine` file is a page made with [sss-zine](https://github.com/sosuisen/sss-zine).
 sss-zine makes one page. sss-fold puts the pages together.
 
-sss-fold does not rename your files.
 It saves the page order in `sss-fold.json` in the opened folder.
 
 ## What sss-fold does not do
