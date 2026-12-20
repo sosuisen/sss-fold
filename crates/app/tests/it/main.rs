@@ -246,3 +246,43 @@ fn dropping_an_outside_png_on_the_empty_stage_appends_it() {
         ["sample-a.png", "sample-b.png", "sample-0.png"]
     );
 }
+
+// フォルダーを開いていないときにフォルダーをドロップすると、そのフォルダーが開かれる。
+#[test]
+fn dropping_a_folder_on_the_empty_window_opens_it() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    drop_files(&mut runner, 400., 300., vec![dir.path().to_path_buf()]);
+
+    assert!(dir.path().join("sss-fold.json").exists());
+}
+
+// フォルダーを開いているときに別のフォルダーをページの上へドロップすると、開くフォルダーが切り替わる。
+#[test]
+fn dropping_another_folder_on_a_page_switches_to_that_folder() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let other = TempDir::new().unwrap();
+    write_png(other.path(), "sample-b.png");
+    let outside = TempDir::new().unwrap();
+    write_png(outside.path(), "sample-new.png");
+    let mut runner = launch(dir.path());
+
+    drop_files(
+        &mut runner,
+        150.,
+        FIRST_ROW_Y,
+        vec![other.path().to_path_buf()],
+    );
+    drop_files(
+        &mut runner,
+        400.,
+        500.,
+        vec![outside.path().join("sample-new.png")],
+    );
+
+    assert_eq!(page_names(dir.path()), ["sample-a.png"]);
+    assert_eq!(page_names(other.path()), ["sample-b.png", "sample-new.png"]);
+}
