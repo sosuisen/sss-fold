@@ -21,8 +21,9 @@ fn file_names(dir: &Path) -> Vec<String> {
 }
 
 fn launch(dir: &Path) -> TestingRunner {
+    let dir = dir.to_path_buf();
     let (mut runner, ()) = TestingRunner::new(
-        sss_fold::app(Some(dir.to_path_buf())),
+        move || sss_fold::app(Some(dir.clone())),
         (800., 600.).into(),
         |_| {},
         1.,
