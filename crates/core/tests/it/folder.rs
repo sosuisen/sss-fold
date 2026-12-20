@@ -126,3 +126,18 @@ fn syncing_appends_png_files_added_to_the_folder() {
     assert_eq!(page_names(&folder), expected);
     assert_eq!(file_names(dir.path()), expected);
 }
+
+// フォルダーから消えたPNGは、同期するとページから外れ、連番が詰まる。
+#[test]
+fn syncing_drops_pages_whose_files_are_gone() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    fs::remove_file(dir.path().join("000-sample-a.png")).unwrap();
+
+    folder.sync().unwrap();
+
+    assert_eq!(page_names(&folder), ["000-sample-b.png"]);
+    assert_eq!(file_names(dir.path()), ["000-sample-b.png"]);
+}
