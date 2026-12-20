@@ -77,3 +77,30 @@ fn moving_a_page_changes_the_order_and_the_number_prefixes() {
     assert_eq!(file_names(dir.path()), expected);
     assert_eq!(folder.pages()[0].id(), last);
 }
+
+// 外部のPNGをページ間へ取り込むと、フォルダーへコピーされ、その位置のページになる。
+#[test]
+fn importing_an_outside_png_copies_it_into_the_gap() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    let outside = TempDir::new().unwrap();
+    write_png(outside.path(), "sample-new.png");
+    fs::write(outside.path().join("note.txt"), "text").unwrap();
+    let mut folder = Folder::open(dir.path()).unwrap();
+
+    folder
+        .import(
+            &[
+                outside.path().join("sample-new.png"),
+                outside.path().join("note.txt"),
+            ],
+            1,
+        )
+        .unwrap();
+
+    let expected = ["000-sample-a.png", "001-sample-new.png", "002-sample-b.png"];
+    assert_eq!(page_names(&folder), expected);
+    assert_eq!(file_names(dir.path()), expected);
+    assert_eq!(file_names(outside.path()), ["note.txt", "sample-new.png"]);
+}
