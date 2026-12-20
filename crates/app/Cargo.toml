@@ -1,0 +1,12 @@
+[package]
+name = "sss-fold"
+edition.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sss-fold-core = { path = "../core" }
+freya = "0.5.4"
+rfd = "0.18.0"
