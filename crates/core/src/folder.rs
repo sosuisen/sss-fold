@@ -55,7 +55,9 @@ impl Folder {
         Ok(folder)
     }
 
-    /// Appends the PNG files that appeared in the folder, in dictionary order, and renumbers.
+    /// Drops the pages whose files are gone, appends new PNG files, and renumbers.
+    ///
+    /// New files are appended in dictionary order.
     ///
     /// # Errors
     ///
@@ -63,6 +65,7 @@ impl Folder {
     pub fn sync(&mut self) -> io::Result<()> {
         let mut names = png_names(&self.dir)?;
         names.sort();
+        self.pages.retain(|page| names.contains(&page.file_name));
         for name in names {
             if !self.pages.iter().any(|page| page.file_name == name) {
                 self.push_page(name);
