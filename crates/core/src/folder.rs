@@ -11,6 +11,7 @@ pub struct PageId(u64);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     id: PageId,
+    base_name: String,
     file_name: String,
 }
 
@@ -23,6 +24,10 @@ impl Page {
     /// Returns the current file name of the page, with its number prefix.
     pub fn file_name(&self) -> &str {
         &self.file_name
+    }
+
+    fn parked_name(&self) -> String {
+        format!(".sss-fold-{}-{}", self.id.0, self.base_name)
     }
 }
 
@@ -83,18 +88,52 @@ impl Folder {
         self.renumber()
     }
 
-    fn push_page(&mut self, file_name: String) {
+    /// Copies PNG files into the folder as pages at the gap before the page at index `gap`.
+    ///
+    /// A gap past the last page means the end. Files that are not PNG are skipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a file cannot be copied or renamed.
+    pub fn import(&mut self, sources: &[PathBuf], gap: usize) -> io::Result<()> {
+        let mut gap = gap.min(self.pages.len());
+        for source in sources {
+            let Some(name) = source.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if !is_png(name) {
+                continue;
+            }
+            let mut page = self.new_page(name.to_string());
+            page.file_name = page.parked_name();
+            fs::copy(source, self.dir.join(&page.file_name))?;
+            self.pages.insert(gap, page);
+            gap += 1;
+        }
+        self.renumber()
+    }
+
+    fn new_page(&mut self, file_name: String) -> Page {
         let id = PageId(self.next_id);
         self.next_id += 1;
-        self.pages.push(Page { id, file_name });
+        Page {
+            id,
+            base_name: base_name(&file_name).to_string(),
+            file_name,
+        }
+    }
+
+    fn push_page(&mut self, file_name: String) {
+        let page = self.new_page(file_name);
+        self.pages.push(page);
     }
 
     fn renumber(&mut self) -> io::Result<()> {
         let mut renames = Vec::new();
         for (index, page) in self.pages.iter_mut().enumerate() {
-            let target = format!("{index:03}-{}", base_name(&page.file_name));
+            let target = format!("{index:03}-{}", page.base_name);
             if target != page.file_name {
-                let parked = format!("{PARKED_PREFIX}{}-{target}", page.id.0);
+                let parked = page.parked_name();
                 fs::rename(self.dir.join(&page.file_name), self.dir.join(&parked))?;
                 page.file_name.clone_from(&parked);
                 renames.push((index, parked, target));
@@ -108,19 +147,21 @@ impl Folder {
     }
 }
 
-const PARKED_PREFIX: &str = ".sss-fold-";
-
 fn png_names(dir: &Path) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)? {
         let Ok(name) = entry?.file_name().into_string() else {
             continue;
         };
-        if name.to_ascii_lowercase().ends_with(".png") {
+        if is_png(&name) {
             names.push(name);
         }
     }
     Ok(names)
+}
+
+fn is_png(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".png")
 }
 
 fn base_name(name: &str) -> &str {
