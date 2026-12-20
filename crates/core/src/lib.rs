@@ -2,4 +2,4 @@
 
 mod folder;
 
-pub use folder::{Folder, Page};
+pub use folder::{Folder, Page, PageId};
