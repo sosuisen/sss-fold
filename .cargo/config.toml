@@ -1,2 +1,23 @@
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld.exe"
+
+# `cargo cov` measures the test coverage with cargo-llvm-cov. It prints a table per file.
+# `cargo cov --html` writes a browsable report to target/llvm-cov/html/.
+#
+# Below 90% of the lines, `cargo cov` fails.
+#
+# `--no-rustc-wrapper` is set because the rustc wrapper of cargo-llvm-cov 0.9 left some crates
+# without instrumentation on Windows.
+#
+# This file is left out of the measurement because no ordinary test can run it.
+# - crates/app/src/main.rs: the entry point, which opens the window
+[alias]
+cov = [
+    "llvm-cov",
+    "--no-rustc-wrapper",
+    "-p", "sss-fold-core",
+    "-p", "sss-fold",
+    # `[/\\]`: the paths have backslashes on Windows
+    "--ignore-filename-regex", "app[/\\\\]src[/\\\\]main\\.rs$|[/\\\\]\\.cargo[/\\\\]registry[/\\\\]",
+    "--fail-under-lines", "90",
+]
