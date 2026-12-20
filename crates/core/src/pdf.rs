@@ -12,7 +12,7 @@ const POINTS_PER_INCH: f32 = 72.;
 
 /// Writes the pages of a folder to a PDF, one image per page, in page order.
 ///
-/// Each PDF page has the size of its image at 300 dpi. A `.zine` page is drawn by `render_zine`.
+/// Each PDF page has the size of its image at 300 dpi. The images keep every pixel. A `.zine` page is drawn by `render_zine`.
 ///
 /// # Errors
 ///
@@ -46,9 +46,11 @@ pub fn export_pdf(
             vec![Op::UseXobject { id, transform }],
         ));
     }
-    let bytes = document
-        .with_pages(pages)
-        .save(&PdfSaveOptions::default(), &mut Vec::new());
+    let options = PdfSaveOptions {
+        image_optimization: None,
+        ..Default::default()
+    };
+    let bytes = document.with_pages(pages).save(&options, &mut Vec::new());
     fs::write(out, bytes)?;
     Ok(())
 }
