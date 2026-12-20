@@ -149,7 +149,7 @@ impl Component for Stage {
     fn render(&self) -> impl IntoElement {
         let session = self.session;
         let hover_gap = self.hover_gap;
-        let file_hover = self.file_hover;
+        let mut file_hover = self.file_hover;
         let pages = session.pages.read().clone();
         let dir = session
             .folder
@@ -178,6 +178,11 @@ impl Component for Stage {
         rect()
             .width(Size::fill())
             .height(Size::fill())
+            .on_file_drop(move |event: Event<FileEventData>| {
+                file_hover.set_if_modified(false);
+                let paths = event.file_paths.clone();
+                session.apply(move |folder| folder.import(&paths, last_gap));
+            })
             .maybe(*file_hover.read(), |el| {
                 el.border(Border::new().fill(ACCENT).width(3.))
             })
@@ -299,5 +304,15 @@ impl Component for GapZone {
         .position(Position::new_absolute().left(self.left).top(0.))
         .width(Size::px(CELL_WIDTH / 2.))
         .height(Size::px(CELL_HEIGHT))
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .on_file_drop(move |event: Event<FileEventData>| {
+                    event.stop_propagation();
+                    let paths = event.file_paths.clone();
+                    session.apply(move |folder| folder.import(&paths, gap));
+                }),
+        )
     }
 }
