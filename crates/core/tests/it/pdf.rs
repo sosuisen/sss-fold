@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use printpdf::{PdfDocument, PdfParseOptions};
-use sss_fold_core::{Folder, export_pdf};
+use sss_fold_core::{ExportError, Folder, export_pdf};
 use tempfile::TempDir;
 
 fn write_png(dir: &Path, name: &str, width: u32, height: u32) {
@@ -41,4 +41,17 @@ fn exporting_writes_one_pdf_page_per_image_in_page_order() {
     export_pdf(&folder, &pdf).unwrap();
 
     assert_eq!(page_sizes_in_points(&pdf), [(144., 72.), (72., 144.)]);
+}
+
+// PNGとして読めないページがあると、書き出しは画像のエラーになる。
+#[test]
+fn exporting_a_page_that_is_not_a_png_image_fails_with_an_image_error() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("sample-broken.png"), "not an image").unwrap();
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+
+    let result = export_pdf(&folder, &out.path().join("pages.pdf"));
+
+    assert!(matches!(result, Err(ExportError::Image { .. })));
 }
