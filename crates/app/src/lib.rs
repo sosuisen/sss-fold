@@ -37,6 +37,13 @@ impl Session {
         }
     }
 
+    fn drop_paths(self, paths: Vec<PathBuf>, gap: usize) {
+        match paths.iter().find(|path| path.is_dir()) {
+            Some(dir) => self.open(dir.clone()),
+            None => self.apply(move |folder| folder.import(&paths, gap)),
+        }
+    }
+
     fn apply(mut self, action: impl FnOnce(&mut Folder) -> io::Result<()>) {
         let mut guard = self.folder.write();
         let Some(folder) = guard.as_mut() else {
@@ -228,8 +235,7 @@ impl Component for Stage {
             .height(Size::fill())
             .on_file_drop(move |event: Event<FileEventData>| {
                 file_hover.set_if_modified(false);
-                let paths = event.file_paths.clone();
-                session.apply(move |folder| folder.import(&paths, last_gap));
+                session.drop_paths(event.file_paths.clone(), last_gap);
             })
             .maybe(*file_hover.read(), |el| {
                 el.border(Border::new().fill(ACCENT).width(3.))
@@ -395,8 +401,7 @@ impl Component for GapZone {
                 .height(Size::fill())
                 .on_file_drop(move |event: Event<FileEventData>| {
                     event.stop_propagation();
-                    let paths = event.file_paths.clone();
-                    session.apply(move |folder| folder.import(&paths, gap));
+                    session.drop_paths(event.file_paths.clone(), gap);
                 }),
         )
     }
