@@ -3958,12 +3958,14 @@ dependencies = [
 name = "sss-fold"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "freya",
  "freya-testing",
  "image",
  "rfd 0.18.0",
  "sss-fold-core",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

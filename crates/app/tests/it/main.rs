@@ -1,16 +1,18 @@
 //! Headless tests of the app window.
 
 use std::{
-    fs,
+    fs::{self, File},
+    io::{Cursor, Write},
     path::{Path, PathBuf},
 };
 
 use std::time::Duration;
 
 use freya_testing::prelude::*;
-use sss_fold::Dialogs;
+use sss_fold::{Dialogs, ZineDrawer};
 use sss_fold_core::Folder;
 use tempfile::TempDir;
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 const FIRST_ROW_Y: f64 = 150.;
 const OPEN_BUTTON: (f64, f64) = (60., 25.);
@@ -19,6 +21,18 @@ const NUMBERED_EXPORT_BUTTON: (f64, f64) = (300., 25.);
 
 fn write_png(dir: &Path, name: &str) {
     image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();
+}
+
+fn write_zine(dir: &Path, name: &str) {
+    let mut thumbnail = Cursor::new(Vec::new());
+    image::RgbImage::new(4, 6)
+        .write_to(&mut thumbnail, image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut zip = ZipWriter::new(File::create(dir.join(name)).unwrap());
+    zip.start_file("thumbnail.jpg", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(thumbnail.get_ref()).unwrap();
+    zip.finish().unwrap();
 }
 
 fn page_names(dir: &Path) -> Vec<String> {
@@ -60,9 +74,12 @@ fn answering(
     )
 }
 
+const DRAWN_ZINE: &[u8] = b"png bytes drawn from a zine";
+
 fn launch_with(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> TestingRunner {
+    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
     let (mut runner, ()) = TestingRunner::new(
-        move || sss_fold::app(initial_dir.clone(), dialogs.clone()),
+        move || sss_fold::app(initial_dir.clone(), dialogs.clone(), drawer.clone()),
         (800., 600.).into(),
         |_| {},
         1.,
@@ -126,6 +143,27 @@ fn the_numbered_export_button_writes_numbered_images_to_the_chosen_folder() {
 
     assert!(out.path().join("000-sample-a.png").exists());
     assert!(out.path().join("001-sample-b.png").exists());
+}
+
+// 「連番でエクスポート」ボタンで、.zineのページは、描いたPNGとして書き出される。
+#[test]
+fn the_numbered_export_button_writes_a_zine_page_as_a_drawn_png() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, None, Some(out.path().to_path_buf()));
+    let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert_eq!(
+        fs::read(out.path().join("000-sample.png")).unwrap(),
+        DRAWN_ZINE
+    );
 }
 
 // フォルダーに増えたPNGは、何もしなくても末尾のページになる。
