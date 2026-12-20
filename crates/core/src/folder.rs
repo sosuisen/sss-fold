@@ -35,7 +35,7 @@ impl Folder {
         names.sort();
         let mut pages = Vec::new();
         for (index, name) in names.iter().enumerate() {
-            let file_name = format!("{index:03}-{name}");
+            let file_name = format!("{index:03}-{}", base_name(name));
             fs::rename(dir.join(name), dir.join(&file_name))?;
             pages.push(Page { file_name });
         }
@@ -64,4 +64,12 @@ fn png_names(dir: &Path) -> io::Result<Vec<String>> {
         }
     }
     Ok(names)
+}
+
+fn base_name(name: &str) -> &str {
+    let digits = name.bytes().take_while(u8::is_ascii_digit).count();
+    match name[digits..].strip_prefix('-') {
+        Some(rest) if digits >= 3 => rest,
+        _ => name,
+    }
 }
