@@ -29,3 +29,7 @@ The app is built and tested only on Windows so far.
 ## Development
 
 See [BUILD.md](BUILD.md) for how to build, test, and check the code.
+
+## License
+
+[MIT](LICENSE)
