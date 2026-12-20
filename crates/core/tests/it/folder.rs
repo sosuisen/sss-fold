@@ -11,18 +11,19 @@ fn page_names(folder: &Folder) -> Vec<&str> {
     folder.pages().iter().map(|page| page.file_name()).collect()
 }
 
-fn file_names(dir: &Path) -> Vec<String> {
+fn png_names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".png"))
         .collect();
     names.sort();
     names
 }
 
-// フォルダーを開くと、PNGだけが辞書順のページになり、ファイル名に000-からの連番が付く。
+// フォルダーを開くと、PNGだけが辞書順のページになり、ファイル名は変わらない。
 #[test]
-fn opening_a_folder_numbers_its_png_files_in_dictionary_order() {
+fn opening_a_folder_lists_its_png_files_in_dictionary_order_without_renaming() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-b.png");
     write_png(dir.path(), "sample-a.png");
@@ -30,39 +31,13 @@ fn opening_a_folder_numbers_its_png_files_in_dictionary_order() {
 
     let folder = Folder::open(dir.path()).unwrap();
 
-    assert_eq!(
-        page_names(&folder),
-        ["000-sample-a.png", "001-sample-b.png"]
-    );
-    assert_eq!(
-        file_names(dir.path()),
-        ["000-sample-a.png", "001-sample-b.png", "note.txt"]
-    );
+    assert_eq!(page_names(&folder), ["sample-a.png", "sample-b.png"]);
+    assert_eq!(png_names(dir.path()), ["sample-a.png", "sample-b.png"]);
 }
 
-// すでに連番の付いたフォルダーを開いても、連番が二重に付かない。
+// ページを別のページ間へ移すと、順序は変わり、ファイル名は変わらない。
 #[test]
-fn opening_a_numbered_folder_keeps_single_prefixes() {
-    let dir = TempDir::new().unwrap();
-    write_png(dir.path(), "sample-a.png");
-    write_png(dir.path(), "sample-b.png");
-    Folder::open(dir.path()).unwrap();
-
-    let folder = Folder::open(dir.path()).unwrap();
-
-    assert_eq!(
-        page_names(&folder),
-        ["000-sample-a.png", "001-sample-b.png"]
-    );
-    assert_eq!(
-        file_names(dir.path()),
-        ["000-sample-a.png", "001-sample-b.png"]
-    );
-}
-
-// ページを別のページ間へ移すと、順序とファイル名の連番が変わる。
-#[test]
-fn moving_a_page_changes_the_order_and_the_number_prefixes() {
+fn moving_a_page_changes_the_order_without_renaming() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
     write_png(dir.path(), "sample-b.png");
@@ -72,15 +47,39 @@ fn moving_a_page_changes_the_order_and_the_number_prefixes() {
 
     folder.move_page(last, 0).unwrap();
 
-    let expected = ["000-sample-c.png", "001-sample-a.png", "002-sample-b.png"];
-    assert_eq!(page_names(&folder), expected);
-    assert_eq!(file_names(dir.path()), expected);
+    assert_eq!(
+        page_names(&folder),
+        ["sample-c.png", "sample-a.png", "sample-b.png"]
+    );
     assert_eq!(folder.pages()[0].id(), last);
+    assert_eq!(
+        png_names(dir.path()),
+        ["sample-a.png", "sample-b.png", "sample-c.png"]
+    );
 }
 
-// 外部のPNGをページ間へ取り込むと、フォルダーへコピーされ、その位置のページになる。
+// フォルダーを開き直すと、前に並べた順序に戻る。
 #[test]
-fn importing_an_outside_png_copies_it_into_the_gap() {
+fn reopening_a_folder_restores_the_saved_order() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-c.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let last = folder.pages()[2].id();
+    folder.move_page(last, 1).unwrap();
+
+    let reopened = Folder::open(dir.path()).unwrap();
+
+    assert_eq!(
+        page_names(&reopened),
+        ["sample-a.png", "sample-c.png", "sample-b.png"]
+    );
+}
+
+// 外部のPNGをページ間へ取り込むと、元の名前でフォルダーへコピーされ、その位置のページになる。
+#[test]
+fn importing_an_outside_png_copies_it_into_the_gap_under_its_own_name() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
     write_png(dir.path(), "sample-b.png");
@@ -99,10 +98,37 @@ fn importing_an_outside_png_copies_it_into_the_gap() {
         )
         .unwrap();
 
-    let expected = ["000-sample-a.png", "001-sample-new.png", "002-sample-b.png"];
-    assert_eq!(page_names(&folder), expected);
-    assert_eq!(file_names(dir.path()), expected);
-    assert_eq!(file_names(outside.path()), ["note.txt", "sample-new.png"]);
+    assert_eq!(
+        page_names(&folder),
+        ["sample-a.png", "sample-new.png", "sample-b.png"]
+    );
+    assert_eq!(
+        png_names(dir.path()),
+        ["sample-a.png", "sample-b.png", "sample-new.png"]
+    );
+    assert_eq!(png_names(outside.path()), ["sample-new.png"]);
+}
+
+// 同じ名前のPNGがフォルダーにあるときは、番号を足した別名でコピーされ、元のファイルは変わらない。
+#[test]
+fn importing_a_png_with_a_taken_name_copies_it_under_a_numbered_name() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let original = fs::read(dir.path().join("sample-a.png")).unwrap();
+    let outside = TempDir::new().unwrap();
+    image::RgbImage::new(5, 5)
+        .save(outside.path().join("sample-a.png"))
+        .unwrap();
+    let source = outside.path().join("sample-a.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+
+    folder.import(&[source.clone(), source], 0).unwrap();
+
+    assert_eq!(
+        page_names(&folder),
+        ["sample-a-2.png", "sample-a-3.png", "sample-a.png"]
+    );
+    assert_eq!(fs::read(dir.path().join("sample-a.png")).unwrap(), original);
 }
 
 // フォルダーに増えたPNGは、同期すると末尾のページになる。
@@ -117,27 +143,27 @@ fn syncing_appends_png_files_added_to_the_folder() {
 
     folder.sync().unwrap();
 
-    let expected = [
-        "000-sample-b.png",
-        "001-sample-c.png",
-        "002-sample-a.png",
-        "003-sample-d.png",
-    ];
-    assert_eq!(page_names(&folder), expected);
-    assert_eq!(file_names(dir.path()), expected);
+    assert_eq!(
+        page_names(&folder),
+        [
+            "sample-b.png",
+            "sample-c.png",
+            "sample-a.png",
+            "sample-d.png"
+        ]
+    );
 }
 
-// フォルダーから消えたPNGは、同期するとページから外れ、連番が詰まる。
+// フォルダーから消えたPNGは、同期するとページから外れる。
 #[test]
 fn syncing_drops_pages_whose_files_are_gone() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
     write_png(dir.path(), "sample-b.png");
     let mut folder = Folder::open(dir.path()).unwrap();
-    fs::remove_file(dir.path().join("000-sample-a.png")).unwrap();
+    fs::remove_file(dir.path().join("sample-a.png")).unwrap();
 
     folder.sync().unwrap();
 
-    assert_eq!(page_names(&folder), ["000-sample-b.png"]);
-    assert_eq!(file_names(dir.path()), ["000-sample-b.png"]);
+    assert_eq!(page_names(&folder), ["sample-b.png"]);
 }

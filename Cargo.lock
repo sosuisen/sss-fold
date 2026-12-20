@@ -3951,6 +3951,8 @@ version = "0.0.0"
 dependencies = [
  "image",
  "printpdf",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

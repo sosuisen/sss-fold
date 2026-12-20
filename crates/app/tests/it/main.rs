@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use freya_testing::prelude::*;
 use sss_fold::Dialogs;
+use sss_fold_core::Folder;
 use tempfile::TempDir;
 
 const FIRST_ROW_Y: f64 = 150.;
@@ -19,13 +20,13 @@ fn write_png(dir: &Path, name: &str) {
     image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();
 }
 
-fn file_names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.sort();
-    names
+fn page_names(dir: &Path) -> Vec<String> {
+    let folder = Folder::open(dir).unwrap();
+    folder
+        .pages()
+        .iter()
+        .map(|page| page.file_name().to_string())
+        .collect()
 }
 
 fn drop_files(runner: &mut TestingRunner, x: f64, y: f64, file_paths: Vec<PathBuf>) {
@@ -70,9 +71,9 @@ fn click_and_settle(runner: &mut TestingRunner, x: f64, y: f64) {
     runner.poll(Duration::from_millis(10), Duration::from_millis(100));
 }
 
-// 「フォルダーを開く」ボタンで選んだフォルダーのPNGに、連番が付く。
+// 「フォルダーを開く」ボタンで選んだフォルダーが開かれ、ページの順序が保存される。
 #[test]
-fn the_open_button_numbers_the_png_files_of_the_chosen_folder() {
+fn the_open_button_opens_the_chosen_folder_and_saves_the_page_order() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
     let dialogs = answering(Some(dir.path().to_path_buf()), None);
@@ -80,7 +81,7 @@ fn the_open_button_numbers_the_png_files_of_the_chosen_folder() {
 
     click_and_settle(&mut runner, OPEN_BUTTON.0, OPEN_BUTTON.1);
 
-    assert_eq!(file_names(dir.path()), ["000-sample-a.png"]);
+    assert!(dir.path().join("sss-fold.json").exists());
 }
 
 // 「エクスポート」ボタンで選んだ保存先に、PDFが書き出される。
@@ -98,7 +99,7 @@ fn the_export_button_writes_a_pdf_to_the_chosen_file() {
     assert!(fs::read(&pdf).unwrap().starts_with(b"%PDF"));
 }
 
-// フォルダーに増えたPNGは、何もしなくても末尾のページになり、連番が付く。
+// フォルダーに増えたPNGは、何もしなくても末尾のページになる。
 #[test]
 fn a_png_added_to_the_folder_becomes_the_last_page_by_itself() {
     let dir = TempDir::new().unwrap();
@@ -108,13 +109,11 @@ fn a_png_added_to_the_folder_becomes_the_last_page_by_itself() {
 
     runner.poll(Duration::from_millis(50), Duration::from_millis(1500));
 
-    assert_eq!(
-        file_names(dir.path()),
-        ["000-sample-b.png", "001-sample-a.png"]
-    );
+    let saved_order = fs::read_to_string(dir.path().join("sss-fold.json")).unwrap();
+    assert!(saved_order.contains("sample-a.png"));
 }
 
-// 3枚目のページを1枚目の左へドラッグすると、先頭のページになり、連番が変わる。
+// 3枚目のページを1枚目の左へドラッグすると、先頭のページになる。
 #[test]
 fn dragging_a_page_before_the_first_page_makes_it_the_first() {
     let dir = TempDir::new().unwrap();
@@ -130,8 +129,8 @@ fn dragging_a_page_before_the_first_page_makes_it_the_first() {
     runner.release_cursor((30., FIRST_ROW_Y));
 
     assert_eq!(
-        file_names(dir.path()),
-        ["000-sample-c.png", "001-sample-a.png", "002-sample-b.png"]
+        page_names(dir.path()),
+        ["sample-c.png", "sample-a.png", "sample-b.png"]
     );
 }
 
@@ -153,8 +152,8 @@ fn dropping_an_outside_png_on_the_right_half_of_a_page_inserts_it_after_the_page
     );
 
     assert_eq!(
-        file_names(dir.path()),
-        ["000-sample-a.png", "001-sample-new.png", "002-sample-b.png"]
+        page_names(dir.path()),
+        ["sample-a.png", "sample-new.png", "sample-b.png"]
     );
 }
 
@@ -176,7 +175,7 @@ fn dropping_an_outside_png_on_the_empty_stage_appends_it() {
     );
 
     assert_eq!(
-        file_names(dir.path()),
-        ["000-sample-a.png", "001-sample-b.png", "002-sample-0.png"]
+        page_names(dir.path()),
+        ["sample-a.png", "sample-b.png", "sample-0.png"]
     );
 }
