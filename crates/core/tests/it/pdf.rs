@@ -4,6 +4,10 @@ use printpdf::{PdfDocument, PdfParseOptions};
 use sss_fold_core::{ExportError, Folder, export_pdf};
 use tempfile::TempDir;
 
+fn no_zine(_: &Path) -> Result<Vec<u8>, String> {
+    unreachable!("the folder has no zine page")
+}
+
 fn write_png(dir: &Path, name: &str, width: u32, height: u32) {
     image::RgbImage::new(width, height)
         .save(dir.join(name))
@@ -38,7 +42,7 @@ fn exporting_writes_one_pdf_page_per_image_in_page_order() {
     let out = TempDir::new().unwrap();
     let pdf = out.path().join("pages.pdf");
 
-    export_pdf(&folder, &pdf).unwrap();
+    export_pdf(&folder, &pdf, &no_zine).unwrap();
 
     assert_eq!(page_sizes_in_points(&pdf), [(144., 72.), (72., 144.)]);
 }
@@ -51,7 +55,7 @@ fn exporting_a_page_that_is_not_a_png_image_fails_with_an_image_error() {
     let folder = Folder::open(dir.path()).unwrap();
     let out = TempDir::new().unwrap();
 
-    let result = export_pdf(&folder, &out.path().join("pages.pdf"));
+    let result = export_pdf(&folder, &out.path().join("pages.pdf"), &no_zine);
 
     assert!(matches!(result, Err(ExportError::Image { .. })));
 }

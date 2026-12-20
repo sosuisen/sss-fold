@@ -3,3 +3,4 @@
 mod folder;
 mod numbered;
 mod pdf;
+mod zine;

@@ -3,6 +3,10 @@ use std::{fs, path::Path};
 use sss_fold_core::{Folder, export_numbered};
 use tempfile::TempDir;
 
+fn no_zine(_: &Path) -> Result<Vec<u8>, String> {
+    unreachable!("the folder has no zine page")
+}
+
 fn write_png(dir: &Path, name: &str) {
     image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();
 }
@@ -28,7 +32,7 @@ fn exporting_numbered_copies_the_images_with_number_prefixes_in_page_order() {
     folder.move_page(last, 0).unwrap();
     let out = TempDir::new().unwrap();
 
-    export_numbered(&folder, out.path()).unwrap();
+    export_numbered(&folder, out.path(), &no_zine).unwrap();
 
     assert_eq!(
         file_names(out.path()),
