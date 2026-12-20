@@ -1,5 +1,7 @@
 # sss-fold
 
+English | [日本語](README.ja.md)
+
 An imposition app built with [Freya](https://freyaui.dev). It shows the PNG files and the `.zine` files of a folder as pages, lets you reorder them, and exports them to a PDF or to numbered image files.
 
 ## Run
