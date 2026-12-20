@@ -10,3 +10,8 @@ workspace = true
 sss-fold-core = { path = "../core" }
 freya = "0.5.4"
 rfd = "0.18.0"
+
+[dev-dependencies]
+freya-testing = "0.5.4"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+tempfile = "3.27.0"
