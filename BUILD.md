@@ -47,3 +47,11 @@ cargo cov --html     # a line by line report in target/llvm-cov/html/index.html
 ```
 cargo run -p storymap-image
 ```
+
+## CI
+
+GitHub Actions runs the checks on every pull request and on every push to `main`. The workflow is `.github/workflows/ci.yml`. It runs on Windows.
+
+It runs `cargo fmt --check`, Clippy, `cargo doc`, the tests, and `cargo cov`. It does not format the code. A file that is not formatted makes it fail.
+
+A change to only the documents does not start the CI.
