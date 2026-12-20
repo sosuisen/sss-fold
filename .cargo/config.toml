@@ -11,13 +11,9 @@ linker = "rust-lld.exe"
 #
 # This file is left out of the measurement because no ordinary test can run it.
 # - crates/app/src/main.rs: the entry point, which opens the window and the OS dialogs
+#
+# The alias is one string, not a list. Cargo also reads this file from the parent folders and joins
+# lists, so a list repeats every argument in a worktree under `.claude/worktrees`.
+# `[/\\]`: the paths have backslashes on Windows.
 [alias]
-cov = [
-    "llvm-cov",
-    "--no-rustc-wrapper",
-    "-p", "sss-fold-core",
-    "-p", "sss-fold",
-    # `[/\\]`: the paths have backslashes on Windows
-    "--ignore-filename-regex", "app[/\\\\]src[/\\\\]main\\.rs$|[/\\\\]\\.cargo[/\\\\]registry[/\\\\]",
-    "--fail-under-lines", "90",
-]
+cov = 'llvm-cov --no-rustc-wrapper -p sss-fold-core -p sss-fold --ignore-filename-regex app[/\\]src[/\\]main\.rs$|[/\\]\.cargo[/\\]registry[/\\] --fail-under-lines 90'
