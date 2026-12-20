@@ -17,7 +17,6 @@ It saves the page order in `sss-fold.json` in the opened folder.
 ## What sss-fold does not do
 
 - It does not make or edit pages. It does not draw on images or crop them.
-- It does not put two or more pages on one sheet. One page of the PDF is one image.
 - It does not export `.zine` pages yet. The PNG export of sss-zine is not connected. Until then, an export of a folder with `.zine` pages shows an error.
 
 ## Platforms
