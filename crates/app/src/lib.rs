@@ -7,7 +7,7 @@ use freya::prelude::*;
 mod dialogs;
 
 pub use dialogs::Dialogs;
-use sss_fold_core::{Folder, Page, PageId, export_pdf};
+use sss_fold_core::{Folder, Page, PageId, export_numbered, export_pdf};
 
 const CELL_WIDTH: f32 = 180.;
 const CELL_HEIGHT: f32 = 250.;
@@ -54,6 +54,19 @@ impl Session {
             Ok(()) => self
                 .status
                 .set(format!("{} を書き出しました", out.display())),
+            Err(error) => self.status.set(error.to_string()),
+        }
+    }
+
+    fn export_numbered(mut self, out_dir: PathBuf) {
+        let guard = self.folder.peek();
+        let Some(folder) = guard.as_ref() else {
+            return;
+        };
+        match export_numbered(folder, &out_dir) {
+            Ok(()) => self
+                .status
+                .set(format!("{} へ連番で書き出しました", out_dir.display())),
             Err(error) => self.status.set(error.to_string()),
         }
     }
@@ -109,6 +122,7 @@ impl Component for Toolbar {
         let session = self.session;
         let open_dialogs = self.dialogs.clone();
         let export_dialogs = self.dialogs.clone();
+        let numbered_dialogs = self.dialogs.clone();
         let has_pages = !session.pages.read().is_empty();
 
         rect()
@@ -141,6 +155,19 @@ impl Component for Toolbar {
                         });
                     })
                     .child("エクスポート"),
+            )
+            .child(
+                Button::new()
+                    .enabled(has_pages)
+                    .on_press(move |_| {
+                        let dialogs = numbered_dialogs.clone();
+                        spawn(async move {
+                            if let Some(dir) = dialogs.pick_numbered_dir().await {
+                                session.export_numbered(dir);
+                            }
+                        });
+                    })
+                    .child("連番でエクスポート"),
             )
             .child(label().text(session.status.read().clone()).font_size(13.))
     }

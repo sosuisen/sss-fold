@@ -7,7 +7,7 @@ use sss_fold::Dialogs;
 
 fn main() {
     let initial_dir = env::args_os().nth(1).map(PathBuf::from);
-    let dialogs = Dialogs::new(pick_folder, save_pdf);
+    let dialogs = Dialogs::new(pick_folder, save_pdf, pick_folder);
     launch(
         LaunchConfig::new().with_window(
             WindowConfig::new(move || sss_fold::app(initial_dir.clone(), dialogs.clone()))
