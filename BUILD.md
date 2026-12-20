@@ -78,3 +78,11 @@ The CI does not run the mutation tests. They take a long time.
 ```
 cargo run -p storymap-image
 ```
+
+## CI
+
+GitHub Actions runs the checks on every pull request and on every push to `main`. The workflow is `.github/workflows/ci.yml`. It runs on Windows.
+
+It runs `cargo fmt --check`, Clippy, `cargo doc`, the tests, and `cargo cov`. It does not format the code. A file that is not formatted makes it fail.
+
+A change to only the documents does not start the CI.
