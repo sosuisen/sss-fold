@@ -40,6 +40,37 @@ cargo cov --html     # a line by line report in target/llvm-cov/html/index.html
 
 `crates/app/src/main.rs` is left out of the measurement. It is the entry point that opens the window and the OS dialogs, and no ordinary test can run it.
 
+## Mutation testing
+
+Install the tool once.
+
+```
+cargo install cargo-mutants --locked
+```
+
+Run it before a pull request, on the code that the branch changes.
+
+```
+git diff main...HEAD > changes.diff
+cargo mutants --in-place --in-diff changes.diff
+```
+
+Run all mutants in parts. One part has about 13 mutants. The parts are `0/8` to `7/8`.
+
+```
+cargo mutants --in-place --shard 0/8 --sharding round-robin
+```
+
+`cargo mutants --list` prints the mutants without running them.
+
+A mutant that the tests do not catch is printed as `MISSED`. Then delete the code, or make a test stronger.
+
+`--in-place` changes the source files and puts them back. If a run is stopped, a mutant can stay in a file. Find it with `grep -rn "changed by cargo-mutants" crates/`.
+
+The settings are in `.cargo/mutants.toml`. `crates/app/src/main.rs` is left out, as in the coverage.
+
+The CI does not run the mutation tests. They take a long time.
+
 ## Story map image
 
 `docs/sss-fold.png` is made from `docs/storymap.md`. After you change the story map, make the image again. Run this command in the `tools` folder:
