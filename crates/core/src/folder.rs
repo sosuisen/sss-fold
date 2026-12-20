@@ -3,7 +3,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The identity of a page, which stays the same when the page is renamed.
+use serde::{Deserialize, Serialize};
+
+const ORDER_FILE: &str = "sss-fold.json";
+
+/// The identity of a page, which stays the same while the folder is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PageId(u64);
 
@@ -11,7 +15,6 @@ pub struct PageId(u64);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     id: PageId,
-    base_name: String,
     file_name: String,
 }
 
@@ -21,17 +24,20 @@ impl Page {
         self.id
     }
 
-    /// Returns the current file name of the page, with its number prefix.
+    /// Returns the file name of the page.
     pub fn file_name(&self) -> &str {
         &self.file_name
     }
+}
 
-    fn parked_name(&self) -> String {
-        format!(".sss-fold-{}-{}", self.id.0, self.base_name)
-    }
+#[derive(Default, PartialEq, Serialize, Deserialize)]
+struct Order {
+    pages: Vec<String>,
 }
 
 /// A folder of PNG files, kept in page order.
+///
+/// The files are never renamed. The order is saved in `sss-fold.json` in the folder.
 #[derive(Debug)]
 pub struct Folder {
     dir: PathBuf,
@@ -40,38 +46,25 @@ pub struct Folder {
 }
 
 impl Folder {
-    /// Opens a folder and numbers its PNG files in dictionary order.
+    /// Opens a folder with its saved page order.
+    ///
+    /// PNG files that are not in the saved order follow in dictionary order.
     ///
     /// # Errors
     ///
-    /// Returns an error when the folder cannot be read or a file cannot be renamed.
+    /// Returns an error when the folder or the saved order cannot be read, or the order cannot
+    /// be saved.
     pub fn open(dir: impl Into<PathBuf>) -> io::Result<Self> {
         let mut folder = Self {
             dir: dir.into(),
             pages: Vec::new(),
             next_id: 0,
         };
+        for name in folder.load_order()?.pages {
+            folder.push_page(name);
+        }
         folder.sync()?;
         Ok(folder)
-    }
-
-    /// Drops the pages whose files are gone, appends new PNG files, and renumbers.
-    ///
-    /// New files are appended in dictionary order.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the folder cannot be read or a file cannot be renamed.
-    pub fn sync(&mut self) -> io::Result<()> {
-        let mut names = png_names(&self.dir)?;
-        names.sort();
-        self.pages.retain(|page| names.contains(&page.file_name));
-        for name in names {
-            if !self.pages.iter().any(|page| page.file_name == name) {
-                self.push_page(name);
-            }
-        }
-        self.renumber()
     }
 
     /// Returns the pages in their current order.
@@ -84,13 +77,32 @@ impl Folder {
         &self.dir
     }
 
-    /// Moves a page to the gap before the page at index `gap`, and renumbers the files.
+    /// Drops the pages whose files are gone, appends new PNG files, and saves the order.
+    ///
+    /// New files are appended in dictionary order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder cannot be read or the order cannot be saved.
+    pub fn sync(&mut self) -> io::Result<()> {
+        let mut names = png_names(&self.dir)?;
+        names.sort();
+        self.pages.retain(|page| names.contains(&page.file_name));
+        for name in names {
+            if !self.has_page(&name) {
+                self.push_page(name);
+            }
+        }
+        self.save_order()
+    }
+
+    /// Moves a page to the gap before the page at index `gap`, and saves the order.
     ///
     /// A gap past the last page means the end. An unknown page is left alone.
     ///
     /// # Errors
     ///
-    /// Returns an error when a file cannot be renamed.
+    /// Returns an error when the order cannot be saved.
     pub fn move_page(&mut self, id: PageId, gap: usize) -> io::Result<()> {
         let Some(from) = self.pages.iter().position(|page| page.id == id) else {
             return Ok(());
@@ -98,16 +110,17 @@ impl Folder {
         let page = self.pages.remove(from);
         let to = if gap > from { gap - 1 } else { gap };
         self.pages.insert(to.min(self.pages.len()), page);
-        self.renumber()
+        self.save_order()
     }
 
     /// Copies PNG files into the folder as pages at the gap before the page at index `gap`.
     ///
-    /// A gap past the last page means the end. Files that are not PNG are skipped.
+    /// A gap past the last page means the end. Files that are not PNG are skipped. A file whose
+    /// name is taken is copied under a numbered name such as `name-2.png`.
     ///
     /// # Errors
     ///
-    /// Returns an error when a file cannot be copied or renamed.
+    /// Returns an error when a file cannot be copied or the order cannot be saved.
     pub fn import(&mut self, sources: &[PathBuf], gap: usize) -> io::Result<()> {
         let mut gap = gap.min(self.pages.len());
         for source in sources {
@@ -117,23 +130,33 @@ impl Folder {
             if !is_png(name) {
                 continue;
             }
-            let mut page = self.new_page(name.to_string());
-            page.file_name = page.parked_name();
+            let page = self.new_page(self.free_name(name));
             fs::copy(source, self.dir.join(&page.file_name))?;
             self.pages.insert(gap, page);
             gap += 1;
         }
-        self.renumber()
+        self.save_order()
+    }
+
+    fn free_name(&self, name: &str) -> String {
+        let (stem, extension) = name.split_at(name.len() - ".png".len());
+        let mut candidate = name.to_string();
+        let mut number = 2;
+        while self.dir.join(&candidate).exists() {
+            candidate = format!("{stem}-{number}{extension}");
+            number += 1;
+        }
+        candidate
+    }
+
+    fn has_page(&self, file_name: &str) -> bool {
+        self.pages.iter().any(|page| page.file_name == file_name)
     }
 
     fn new_page(&mut self, file_name: String) -> Page {
         let id = PageId(self.next_id);
         self.next_id += 1;
-        Page {
-            id,
-            base_name: base_name(&file_name).to_string(),
-            file_name,
-        }
+        Page { id, file_name }
     }
 
     fn push_page(&mut self, file_name: String) {
@@ -141,22 +164,27 @@ impl Folder {
         self.pages.push(page);
     }
 
-    fn renumber(&mut self) -> io::Result<()> {
-        let mut renames = Vec::new();
-        for (index, page) in self.pages.iter_mut().enumerate() {
-            let target = format!("{index:03}-{}", page.base_name);
-            if target != page.file_name {
-                let parked = page.parked_name();
-                fs::rename(self.dir.join(&page.file_name), self.dir.join(&parked))?;
-                page.file_name.clone_from(&parked);
-                renames.push((index, parked, target));
-            }
+    fn load_order(&self) -> io::Result<Order> {
+        match fs::read(self.dir.join(ORDER_FILE)) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Order::default()),
+            Err(error) => Err(error),
         }
-        for (index, parked, target) in renames {
-            fs::rename(self.dir.join(&parked), self.dir.join(&target))?;
-            self.pages[index].file_name = target;
+    }
+
+    fn save_order(&self) -> io::Result<()> {
+        let order = Order {
+            pages: self
+                .pages
+                .iter()
+                .map(|page| page.file_name.clone())
+                .collect(),
+        };
+        if self.load_order().is_ok_and(|saved| saved == order) {
+            return Ok(());
         }
-        Ok(())
+        let json = serde_json::to_vec_pretty(&order)?;
+        fs::write(self.dir.join(ORDER_FILE), json)
     }
 }
 
@@ -175,12 +203,4 @@ fn png_names(dir: &Path) -> io::Result<Vec<String>> {
 
 fn is_png(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".png")
-}
-
-fn base_name(name: &str) -> &str {
-    let digits = name.bytes().take_while(u8::is_ascii_digit).count();
-    match name[digits..].strip_prefix('-') {
-        Some(rest) if digits >= 3 => rest,
-        _ => name,
-    }
 }
