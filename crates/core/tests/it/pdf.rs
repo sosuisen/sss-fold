@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use printpdf::{PdfDocument, PdfParseOptions};
+use printpdf::{PdfDocument, PdfParseOptions, RawImageData, XObject};
 use sss_fold_core::{ExportError, Folder, export_pdf};
 use tempfile::TempDir;
 
@@ -58,4 +58,36 @@ fn exporting_a_page_that_is_not_a_png_image_fails_with_an_image_error() {
     let result = export_pdf(&folder, &out.path().join("pages.pdf"), &no_zine);
 
     assert!(matches!(result, Err(ExportError::Image { .. })));
+}
+
+// 大きな画像も、ピクセルを減らさず、色を変えずにPDFへ入る。
+#[test]
+fn exporting_keeps_every_pixel_of_a_large_image() {
+    let dir = TempDir::new().unwrap();
+    let picture = image::RgbImage::from_fn(1200, 1000, |x, y| {
+        image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x + y) % 256) as u8])
+    });
+    picture.save(dir.path().join("sample-large.png")).unwrap();
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &no_zine).unwrap();
+
+    let bytes = fs::read(&pdf).unwrap();
+    let document =
+        PdfDocument::parse(&bytes, &PdfParseOptions::default(), &mut Vec::new()).unwrap();
+    let images: Vec<_> = document
+        .resources
+        .xobjects
+        .map
+        .values()
+        .filter_map(|xobject| match xobject {
+            XObject::Image(image) => Some(image),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(images.len(), 1);
+    assert_eq!((images[0].width, images[0].height), (1200, 1000));
+    assert_eq!(images[0].pixels, RawImageData::U8(picture.into_raw()));
 }
