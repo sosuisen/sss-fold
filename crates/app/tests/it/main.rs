@@ -286,3 +286,95 @@ fn dropping_another_folder_on_a_page_switches_to_that_folder() {
     assert_eq!(page_names(dir.path()), ["sample-a.png"]);
     assert_eq!(page_names(other.path()), ["sample-b.png", "sample-new.png"]);
 }
+
+const ACCENT: image::Rgba<u8> = image::Rgba([0, 120, 215, 255]);
+const PLACEHOLDER: image::Rgba<u8> = image::Rgba([225, 225, 225, 255]);
+const PAGE_WIDTH: u32 = 180;
+const BAR_WIDTH: usize = 4;
+
+fn snapshot(runner: &mut TestingRunner) -> image::RgbaImage {
+    image::load_from_memory(&runner.render())
+        .unwrap()
+        .to_rgba8()
+}
+
+fn accent_columns(runner: &mut TestingRunner, y: u32) -> Vec<u32> {
+    let picture = snapshot(runner);
+    (0..picture.width())
+        .filter(|x| *picture.get_pixel(*x, y) == ACCENT)
+        .collect()
+}
+
+fn drag_third_page_to(runner: &mut TestingRunner, x: f64) {
+    runner.move_cursor((458., FIRST_ROW_Y));
+    runner.press_cursor((458., FIRST_ROW_Y));
+    runner.move_cursor((300., FIRST_ROW_Y));
+    runner.move_cursor((x, FIRST_ROW_Y));
+    runner.sync_and_update();
+}
+
+fn three_pages() -> TempDir {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-c.png");
+    dir
+}
+
+// ページを1枚目の左半分の上へドラッグしている間、1枚目の左にだけ、ドロップできる印が出る。
+#[test]
+fn dragging_over_the_left_half_of_the_first_page_marks_only_the_gap_before_it() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    drag_third_page_to(&mut runner, 30.);
+
+    let marked = accent_columns(&mut runner, FIRST_ROW_Y as u32 + 80);
+    assert_eq!(marked.len(), BAR_WIDTH);
+    assert!(marked.iter().all(|x| *x < PAGE_WIDTH / 2));
+}
+
+// ページを1枚目の右半分の上へドラッグしている間、1枚目と2枚目の間にだけ、ドロップできる印が出る。
+#[test]
+fn dragging_over_the_right_half_of_the_first_page_marks_only_the_gap_after_it() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    drag_third_page_to(&mut runner, 150.);
+
+    let marked = accent_columns(&mut runner, FIRST_ROW_Y as u32 + 80);
+    assert_eq!(marked.len(), BAR_WIDTH * 2);
+    assert!(
+        marked
+            .iter()
+            .all(|x| (PAGE_WIDTH / 2..PAGE_WIDTH * 3 / 2).contains(x))
+    );
+}
+
+// thumbnail.jpgのない.zineのページは、灰色の枠で表示される。
+#[test]
+fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
+    let dir = TempDir::new().unwrap();
+    let mut zip = ZipWriter::new(File::create(dir.path().join("sample.zine")).unwrap());
+    zip.start_file("manifest.json", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"{}").unwrap();
+    zip.finish().unwrap();
+    let mut runner = launch(dir.path());
+
+    let picture = snapshot(&mut runner);
+
+    assert_eq!(*picture.get_pixel(40, FIRST_ROW_Y as u32 - 40), PLACEHOLDER);
+}
+
+// ダイアログとzineの描き手は、コピーとは等しく、別に作ったものとは等しくない。
+#[test]
+fn dialogs_and_zine_drawers_equal_their_clones_and_nothing_else() {
+    let dialogs = answering(None, None, None);
+    let drawer = ZineDrawer::new(|_| Ok(Vec::new()));
+
+    assert!(dialogs == dialogs.clone());
+    assert!(dialogs != answering(None, None, None));
+    assert!(drawer == drawer.clone());
+    assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new())));
+}

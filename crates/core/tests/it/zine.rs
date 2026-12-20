@@ -159,3 +159,17 @@ fn exporting_fails_with_a_zine_error_when_the_renderer_fails() {
 
     assert!(matches!(result, Err(ExportError::Zine { .. })));
 }
+
+// .zineのエラーの文には、ファイル名とレンダラーの理由が入る。
+#[test]
+fn a_zine_error_names_the_file_and_the_reason_of_the_renderer() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+
+    let error =
+        export_numbered(&folder, out.path(), &|_| Err("cannot draw".to_string())).unwrap_err();
+
+    assert_eq!(error.to_string(), "sample.zine: cannot draw");
+}
