@@ -104,3 +104,25 @@ fn importing_an_outside_png_copies_it_into_the_gap() {
     assert_eq!(file_names(dir.path()), expected);
     assert_eq!(file_names(outside.path()), ["note.txt", "sample-new.png"]);
 }
+
+// フォルダーに増えたPNGは、同期すると末尾のページになる。
+#[test]
+fn syncing_appends_png_files_added_to_the_folder() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-c.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    write_png(dir.path(), "sample-d.png");
+    write_png(dir.path(), "sample-a.png");
+
+    folder.sync().unwrap();
+
+    let expected = [
+        "000-sample-b.png",
+        "001-sample-c.png",
+        "002-sample-a.png",
+        "003-sample-d.png",
+    ];
+    assert_eq!(page_names(&folder), expected);
+    assert_eq!(file_names(dir.path()), expected);
+}
