@@ -46,19 +46,29 @@ impl Folder {
     ///
     /// Returns an error when the folder cannot be read or a file cannot be renamed.
     pub fn open(dir: impl Into<PathBuf>) -> io::Result<Self> {
-        let dir = dir.into();
-        let mut names = png_names(&dir)?;
-        names.sort();
         let mut folder = Self {
-            dir,
+            dir: dir.into(),
             pages: Vec::new(),
             next_id: 0,
         };
-        for name in names {
-            folder.push_page(name);
-        }
-        folder.renumber()?;
+        folder.sync()?;
         Ok(folder)
+    }
+
+    /// Appends the PNG files that appeared in the folder, in dictionary order, and renumbers.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder cannot be read or a file cannot be renamed.
+    pub fn sync(&mut self) -> io::Result<()> {
+        let mut names = png_names(&self.dir)?;
+        names.sort();
+        for name in names {
+            if !self.pages.iter().any(|page| page.file_name == name) {
+                self.push_page(name);
+            }
+        }
+        self.renumber()
     }
 
     /// Returns the pages in their current order.
