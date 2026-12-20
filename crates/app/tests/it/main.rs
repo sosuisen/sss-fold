@@ -378,3 +378,16 @@ fn dialogs_and_zine_drawers_equal_their_clones_and_nothing_else() {
     assert!(drawer == drawer.clone());
     assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new())));
 }
+
+// ドラッグ中にページの上から何もない所へ出ると、ドロップできる印が消える。
+#[test]
+fn dragging_off_the_pages_removes_the_mark() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    drag_third_page_to(&mut runner, 30.);
+
+    runner.move_cursor((400., 500.));
+    runner.sync_and_update();
+
+    assert!(accent_columns(&mut runner, FIRST_ROW_Y as u32 + 80).is_empty());
+}
