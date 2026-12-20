@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app"]
+
+[workspace.package]
+edition = "2024"
+version = "0.0.0"
+
+# Documentation lints. See the `rustdoc` skill.
+# deny: a missing section is an error. warn: the standard writing style.
+[workspace.lints.rust]
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+too_many_lines = "warn"
+# A public function that returns `Result` must have `# Errors`.
+missing_errors_doc = "deny"
+# A public function that can panic must have `# Panics`.
+missing_panics_doc = "deny"
+doc_markdown = "warn"
+doc_paragraphs_missing_punctuation = "warn"
+too_long_first_doc_paragraph = "warn"
+doc_link_with_quotes = "warn"
+doc_broken_link = "warn"
+doc_link_code = "warn"
+doc_comment_double_space_linebreaks = "warn"
+
+[workspace.lints.rustdoc]
+unescaped_backticks = "warn"
+missing_crate_level_docs = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -1,0 +1,248 @@
+//! Headless tests of the app window.
+
+use std::{
+    fs::{self, File},
+    io::{Cursor, Write},
+    path::{Path, PathBuf},
+};
+
+use std::time::Duration;
+
+use freya_testing::prelude::*;
+use sss_fold::{Dialogs, ZineDrawer};
+use sss_fold_core::Folder;
+use tempfile::TempDir;
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+const FIRST_ROW_Y: f64 = 150.;
+const OPEN_BUTTON: (f64, f64) = (60., 25.);
+const EXPORT_BUTTON: (f64, f64) = (180., 25.);
+const NUMBERED_EXPORT_BUTTON: (f64, f64) = (300., 25.);
+
+fn write_png(dir: &Path, name: &str) {
+    image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();
+}
+
+fn write_zine(dir: &Path, name: &str) {
+    let mut thumbnail = Cursor::new(Vec::new());
+    image::RgbImage::new(4, 6)
+        .write_to(&mut thumbnail, image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut zip = ZipWriter::new(File::create(dir.join(name)).unwrap());
+    zip.start_file("thumbnail.jpg", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(thumbnail.get_ref()).unwrap();
+    zip.finish().unwrap();
+}
+
+fn page_names(dir: &Path) -> Vec<String> {
+    let folder = Folder::open(dir).unwrap();
+    folder
+        .pages()
+        .iter()
+        .map(|page| page.file_name().to_string())
+        .collect()
+}
+
+fn drop_files(runner: &mut TestingRunner, x: f64, y: f64, file_paths: Vec<PathBuf>) {
+    runner.send_event(PlatformEvent::File {
+        name: FileEventName::FileDrop,
+        cursor: (x, y).into(),
+        file_paths,
+    });
+    runner.sync_and_update();
+}
+
+fn answering(
+    folder: Option<PathBuf>,
+    pdf: Option<PathBuf>,
+    numbered_dir: Option<PathBuf>,
+) -> Dialogs {
+    Dialogs::new(
+        move || {
+            let folder = folder.clone();
+            async move { folder }
+        },
+        move || {
+            let pdf = pdf.clone();
+            async move { pdf }
+        },
+        move || {
+            let numbered_dir = numbered_dir.clone();
+            async move { numbered_dir }
+        },
+    )
+}
+
+const DRAWN_ZINE: &[u8] = b"png bytes drawn from a zine";
+
+fn launch_with(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> TestingRunner {
+    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let (mut runner, ()) = TestingRunner::new(
+        move || sss_fold::app(initial_dir.clone(), dialogs.clone(), drawer.clone()),
+        (800., 600.).into(),
+        |_| {},
+        1.,
+    );
+    runner.sync_and_update();
+    runner
+}
+
+fn launch(dir: &Path) -> TestingRunner {
+    launch_with(Some(dir.to_path_buf()), answering(None, None, None))
+}
+
+fn click_and_settle(runner: &mut TestingRunner, x: f64, y: f64) {
+    runner.click_cursor((x, y));
+    runner.poll(Duration::from_millis(10), Duration::from_millis(100));
+}
+
+// 「フォルダーを開く」ボタンで選んだフォルダーが開かれ、ページの順序が保存される。
+#[test]
+fn the_open_button_opens_the_chosen_folder_and_saves_the_page_order() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let dialogs = answering(Some(dir.path().to_path_buf()), None, None);
+    let mut runner = launch_with(None, dialogs);
+
+    click_and_settle(&mut runner, OPEN_BUTTON.0, OPEN_BUTTON.1);
+
+    assert!(dir.path().join("sss-fold.json").exists());
+}
+
+// 「エクスポート」ボタンで選んだ保存先に、PDFが書き出される。
+#[test]
+fn the_export_button_writes_a_pdf_to_the_chosen_file() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let dialogs = answering(None, Some(pdf.clone()), None);
+    let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+}
+
+// 「連番でエクスポート」ボタンで選んだフォルダーに、000-からの番号を付けた画像が書き出される。
+#[test]
+fn the_numbered_export_button_writes_numbered_images_to_the_chosen_folder() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, None, Some(out.path().to_path_buf()));
+    let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert!(out.path().join("000-sample-a.png").exists());
+    assert!(out.path().join("001-sample-b.png").exists());
+}
+
+// 「連番でエクスポート」ボタンで、.zineのページは、描いたPNGとして書き出される。
+#[test]
+fn the_numbered_export_button_writes_a_zine_page_as_a_drawn_png() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, None, Some(out.path().to_path_buf()));
+    let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert_eq!(
+        fs::read(out.path().join("000-sample.png")).unwrap(),
+        DRAWN_ZINE
+    );
+}
+
+// フォルダーに増えたPNGは、何もしなくても末尾のページになる。
+#[test]
+fn a_png_added_to_the_folder_becomes_the_last_page_by_itself() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-b.png");
+    let mut runner = launch(dir.path());
+    write_png(dir.path(), "sample-a.png");
+
+    runner.poll(Duration::from_millis(50), Duration::from_millis(1500));
+
+    let saved_order = fs::read_to_string(dir.path().join("sss-fold.json")).unwrap();
+    assert!(saved_order.contains("sample-a.png"));
+}
+
+// 3枚目のページを1枚目の左へドラッグすると、先頭のページになる。
+#[test]
+fn dragging_a_page_before_the_first_page_makes_it_the_first() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-c.png");
+    let mut runner = launch(dir.path());
+
+    runner.move_cursor((458., FIRST_ROW_Y));
+    runner.press_cursor((458., FIRST_ROW_Y));
+    runner.move_cursor((300., FIRST_ROW_Y));
+    runner.move_cursor((30., FIRST_ROW_Y));
+    runner.release_cursor((30., FIRST_ROW_Y));
+
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-c.png", "sample-a.png", "sample-b.png"]
+    );
+}
+
+// 外部のPNGを1枚目のページの右半分へドロップすると、1枚目と2枚目の間のページになる。
+#[test]
+fn dropping_an_outside_png_on_the_right_half_of_a_page_inserts_it_after_the_page() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    let outside = TempDir::new().unwrap();
+    write_png(outside.path(), "sample-new.png");
+    let mut runner = launch(dir.path());
+
+    drop_files(
+        &mut runner,
+        150.,
+        FIRST_ROW_Y,
+        vec![outside.path().join("sample-new.png")],
+    );
+
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-a.png", "sample-new.png", "sample-b.png"]
+    );
+}
+
+// 外部のPNGをページのない所へドロップすると、末尾のページになる。
+#[test]
+fn dropping_an_outside_png_on_the_empty_stage_appends_it() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    let outside = TempDir::new().unwrap();
+    write_png(outside.path(), "sample-0.png");
+    let mut runner = launch(dir.path());
+
+    drop_files(
+        &mut runner,
+        400.,
+        500.,
+        vec![outside.path().join("sample-0.png")],
+    );
+
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-a.png", "sample-b.png", "sample-0.png"]
+    );
+}
