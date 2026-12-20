@@ -5,6 +5,7 @@ members = ["crates/core", "crates/app"]
 [workspace.package]
 edition = "2024"
 version = "0.0.0"
+license = "MIT"
 
 # Documentation lints. See the `rustdoc` skill.
 # deny: a missing section is an error. warn: the standard writing style.

@@ -1,49 +1,34 @@
 # sss-fold
 
-An imposition app built with [Freya](https://freyaui.dev). It shows the PNG files and the `.zine` files of a folder as pages, lets you reorder them, and exports them to a PDF or to numbered image files.
+[日本語](README.ja.md)
 
-## Run
+sss-fold is a simple tool that puts pages in order to make one booklet.
 
-```
-cargo run -p sss-fold
-cargo run -p sss-fold -- <folder>
-```
+- You open a folder. Its PNG files and `.zine` files become pages.
+- You drag the pages to put them in order.
+- You can export the pages as one PDF file, or as numbered PNG images.
 
-The app does not rename the page files. It saves the page order in `sss-fold.json` in the opened folder.
+A `.zine` file is a page made with [sss-zine](https://github.com/sosuisen/sss-zine).
+sss-zine makes one page. sss-fold puts the pages together.
 
-## Checks
+sss-fold does not rename your files.
+It saves the page order in `sss-fold.json` in the opened folder.
 
-```
-cargo fmt --check
-cargo clippy --workspace --all-targets
-cargo doc --no-deps --workspace
-cargo test --workspace
-```
+## What sss-fold does not do
 
-Clippy checks the doc comments. A public function that returns `Result` must have an `# Errors` section. A public function that can panic must have a `# Panics` section. A missing section is an error.
+- It does not make or edit pages. It does not draw on images or crop them.
+- It does not export `.zine` pages yet. The PNG export of sss-zine is not connected. Until then, an export of a folder with `.zine` pages shows an error.
 
-## Coverage
+## Platforms
 
-Install the tool once.
+- Windows
 
-```
-rustup component add llvm-tools-preview
-cargo install cargo-llvm-cov --locked
-```
+The app is built and tested only on Windows so far.
 
-Measure the coverage.
+## Development
 
-```
-cargo cov            # a table per file
-cargo cov --html     # a line by line report in target/llvm-cov/html/index.html
-```
+See [BUILD.md](BUILD.md) for how to build, test, and check the code.
 
-`cargo cov` fails when the line coverage is below 90%.
+## License
 
-`crates/app/src/main.rs` is left out of the measurement. It is the entry point that opens the window and the OS dialogs, and no ordinary test can run it.
-
-## Zine files
-
-A `.zine` file is a file of [sss-zine](https://github.com/sosuisen/sss-zine). The app shows the `thumbnail.jpg` inside it.
-
-The exports cannot draw `.zine` pages yet. They need the PNG export of sss-zine, which is not connected. Until then, an export of a folder with `.zine` pages shows an error.
+[MIT](LICENSE)
