@@ -15,6 +15,7 @@ use tempfile::TempDir;
 const FIRST_ROW_Y: f64 = 150.;
 const OPEN_BUTTON: (f64, f64) = (60., 25.);
 const EXPORT_BUTTON: (f64, f64) = (180., 25.);
+const NUMBERED_EXPORT_BUTTON: (f64, f64) = (300., 25.);
 
 fn write_png(dir: &Path, name: &str) {
     image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();
@@ -38,7 +39,11 @@ fn drop_files(runner: &mut TestingRunner, x: f64, y: f64, file_paths: Vec<PathBu
     runner.sync_and_update();
 }
 
-fn answering(folder: Option<PathBuf>, pdf: Option<PathBuf>) -> Dialogs {
+fn answering(
+    folder: Option<PathBuf>,
+    pdf: Option<PathBuf>,
+    numbered_dir: Option<PathBuf>,
+) -> Dialogs {
     Dialogs::new(
         move || {
             let folder = folder.clone();
@@ -47,6 +52,10 @@ fn answering(folder: Option<PathBuf>, pdf: Option<PathBuf>) -> Dialogs {
         move || {
             let pdf = pdf.clone();
             async move { pdf }
+        },
+        move || {
+            let numbered_dir = numbered_dir.clone();
+            async move { numbered_dir }
         },
     )
 }
@@ -63,7 +72,7 @@ fn launch_with(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> TestingRunner 
 }
 
 fn launch(dir: &Path) -> TestingRunner {
-    launch_with(Some(dir.to_path_buf()), answering(None, None))
+    launch_with(Some(dir.to_path_buf()), answering(None, None, None))
 }
 
 fn click_and_settle(runner: &mut TestingRunner, x: f64, y: f64) {
@@ -76,7 +85,7 @@ fn click_and_settle(runner: &mut TestingRunner, x: f64, y: f64) {
 fn the_open_button_opens_the_chosen_folder_and_saves_the_page_order() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
-    let dialogs = answering(Some(dir.path().to_path_buf()), None);
+    let dialogs = answering(Some(dir.path().to_path_buf()), None, None);
     let mut runner = launch_with(None, dialogs);
 
     click_and_settle(&mut runner, OPEN_BUTTON.0, OPEN_BUTTON.1);
@@ -91,12 +100,32 @@ fn the_export_button_writes_a_pdf_to_the_chosen_file() {
     write_png(dir.path(), "sample-a.png");
     let out = TempDir::new().unwrap();
     let pdf = out.path().join("pages.pdf");
-    let dialogs = answering(None, Some(pdf.clone()));
+    let dialogs = answering(None, Some(pdf.clone()), None);
     let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
 
     click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
 
     assert!(fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+}
+
+// 「連番でエクスポート」ボタンで選んだフォルダーに、000-からの番号を付けた画像が書き出される。
+#[test]
+fn the_numbered_export_button_writes_numbered_images_to_the_chosen_folder() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, None, Some(out.path().to_path_buf()));
+    let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert!(out.path().join("000-sample-a.png").exists());
+    assert!(out.path().join("001-sample-b.png").exists());
 }
 
 // フォルダーに増えたPNGは、何もしなくても末尾のページになる。
