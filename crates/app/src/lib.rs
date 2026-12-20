@@ -3,6 +3,10 @@
 use std::{io, path::PathBuf, time::Duration};
 
 use freya::prelude::*;
+
+mod dialogs;
+
+pub use dialogs::Dialogs;
 use sss_fold_core::{Folder, Page, PageId, export_pdf};
 
 const CELL_WIDTH: f32 = 180.;
@@ -56,7 +60,9 @@ impl Session {
 }
 
 /// Returns the root element of the app, which opens `initial_dir` at the start when given.
-pub fn app(initial_dir: Option<PathBuf>) -> impl IntoElement {
+///
+/// The buttons ask `dialogs` for the folder to open and the file to export to.
+pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> impl IntoElement {
     let session = Session {
         folder: use_state(|| None),
         pages: use_state(Vec::new),
@@ -84,7 +90,7 @@ pub fn app(initial_dir: Option<PathBuf>) -> impl IntoElement {
         .color((30, 30, 30))
         .on_global_file_hover(move |_| file_hover.set_if_modified(true))
         .on_global_file_hover_cancelled(move |_| file_hover.set_if_modified(false))
-        .child(Toolbar { session })
+        .child(Toolbar { session, dialogs })
         .child(Stage {
             session,
             hover_gap,
@@ -95,12 +101,15 @@ pub fn app(initial_dir: Option<PathBuf>) -> impl IntoElement {
 #[derive(PartialEq)]
 struct Toolbar {
     session: Session,
+    dialogs: Dialogs,
 }
 
 impl Component for Toolbar {
     fn render(&self) -> impl IntoElement {
         let session = self.session;
-        let has_folder = !session.status.read().is_empty();
+        let open_dialogs = self.dialogs.clone();
+        let export_dialogs = self.dialogs.clone();
+        let has_pages = !session.pages.read().is_empty();
 
         rect()
             .horizontal()
@@ -111,9 +120,10 @@ impl Component for Toolbar {
             .child(
                 Button::new()
                     .on_press(move |_| {
+                        let dialogs = open_dialogs.clone();
                         spawn(async move {
-                            if let Some(dir) = rfd::AsyncFileDialog::new().pick_folder().await {
-                                session.open(dir.path().to_path_buf());
+                            if let Some(dir) = dialogs.pick_folder().await {
+                                session.open(dir);
                             }
                         });
                     })
@@ -121,14 +131,12 @@ impl Component for Toolbar {
             )
             .child(
                 Button::new()
-                    .enabled(has_folder)
+                    .enabled(has_pages)
                     .on_press(move |_| {
+                        let dialogs = export_dialogs.clone();
                         spawn(async move {
-                            let dialog = rfd::AsyncFileDialog::new()
-                                .add_filter("PDF", &["pdf"])
-                                .set_file_name("pages.pdf");
-                            if let Some(file) = dialog.save_file().await {
-                                session.export(file.path().to_path_buf());
+                            if let Some(file) = dialogs.save_pdf().await {
+                                session.export(file);
                             }
                         });
                     })
