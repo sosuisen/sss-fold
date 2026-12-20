@@ -1,0 +1,10 @@
+# Settings of cargo-mutants. See BUILD.md, "Mutation testing".
+
+# A mutant that loops for ever runs until the timeout. The default is 5 times the time of the
+# tests without a mutant.
+timeout_multiplier = 2.0
+
+# This file is left out because no ordinary test can run it. `cargo cov` leaves out the same file.
+# See .cargo/config.toml.
+# - crates/app/src/main.rs: the entry point, which opens the window and the OS dialogs
+exclude_globs = ["crates/app/src/main.rs"]

@@ -4,17 +4,17 @@ type Answer = Pin<Box<dyn Future<Output = Option<PathBuf>>>>;
 
 /// The questions the app asks the user through dialogs.
 #[derive(Clone)]
-pub struct Dialogs {
-    pick_folder: Rc<dyn Fn() -> Answer>,
-    save_pdf: Rc<dyn Fn() -> Answer>,
-    pick_numbered_dir: Rc<dyn Fn() -> Answer>,
+pub struct Dialogs(Rc<Questions>);
+
+struct Questions {
+    pick_folder: Box<dyn Fn() -> Answer>,
+    save_pdf: Box<dyn Fn() -> Answer>,
+    pick_numbered_dir: Box<dyn Fn() -> Answer>,
 }
 
 impl PartialEq for Dialogs {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.pick_folder, &other.pick_folder)
-            && Rc::ptr_eq(&self.save_pdf, &other.save_pdf)
-            && Rc::ptr_eq(&self.pick_numbered_dir, &other.pick_numbered_dir)
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -34,22 +34,22 @@ impl Dialogs {
         P: Future<Output = Option<PathBuf>> + 'static,
         N: Future<Output = Option<PathBuf>> + 'static,
     {
-        Self {
-            pick_folder: Rc::new(move || Box::pin(pick_folder())),
-            save_pdf: Rc::new(move || Box::pin(save_pdf())),
-            pick_numbered_dir: Rc::new(move || Box::pin(pick_numbered_dir())),
-        }
+        Self(Rc::new(Questions {
+            pick_folder: Box::new(move || Box::pin(pick_folder())),
+            save_pdf: Box::new(move || Box::pin(save_pdf())),
+            pick_numbered_dir: Box::new(move || Box::pin(pick_numbered_dir())),
+        }))
     }
 
     pub(crate) fn pick_folder(&self) -> Answer {
-        (self.pick_folder)()
+        (self.0.pick_folder)()
     }
 
     pub(crate) fn save_pdf(&self) -> Answer {
-        (self.save_pdf)()
+        (self.0.save_pdf)()
     }
 
     pub(crate) fn pick_numbered_dir(&self) -> Answer {
-        (self.pick_numbered_dir)()
+        (self.0.pick_numbered_dir)()
     }
 }

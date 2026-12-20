@@ -167,3 +167,39 @@ fn syncing_drops_pages_whose_files_are_gone() {
 
     assert_eq!(page_names(&folder), ["sample-b.png"]);
 }
+
+// 先頭のページを2枚目と3枚目の間へ移すと、2枚目のページになる。
+#[test]
+fn moving_the_first_page_into_a_later_gap_puts_it_before_the_page_at_that_gap() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-c.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let first = folder.pages()[0].id();
+
+    folder.move_page(first, 2).unwrap();
+
+    assert_eq!(
+        page_names(&folder),
+        ["sample-b.png", "sample-a.png", "sample-c.png"]
+    );
+}
+
+// ページを自分のすぐ左の隙間へ移しても、順序は変わらない。
+#[test]
+fn moving_a_page_into_the_gap_at_its_own_left_keeps_the_order() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-c.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let second = folder.pages()[1].id();
+
+    folder.move_page(second, 1).unwrap();
+
+    assert_eq!(
+        page_names(&folder),
+        ["sample-a.png", "sample-b.png", "sample-c.png"]
+    );
+}
