@@ -40,4 +40,4 @@ cargo cov --html     # a line by line report in target/llvm-cov/html/index.html
 
 `cargo cov` fails when the line coverage is below 90%.
 
-`crates/app/src/main.rs` is left out of the measurement. It is the entry point that opens the window, and no ordinary test can run it.
+`crates/app/src/main.rs` is left out of the measurement. It is the entry point that opens the window and the OS dialogs, and no ordinary test can run it.
