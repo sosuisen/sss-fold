@@ -11,7 +11,6 @@ sss-foldは、ページを並べて1冊にまとめるための、シンプル�
 `.zine`は、[sss-zine](https://github.com/sosuisen/sss-zine)で作ったページです。
 sss-zineが1ページを作り、sss-foldがページをまとめます。
 
-sss-foldは、元のファイル名を変えません。
 ページの順序は、開いたフォルダーの中の`sss-fold.json`に保存します。
 
 ## 実装済みの機能と開発予定
