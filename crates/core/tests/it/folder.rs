@@ -1,0 +1,41 @@
+use std::{fs, path::Path};
+
+use sss_fold_core::Folder;
+use tempfile::TempDir;
+
+fn write_png(dir: &Path, name: &str) {
+    image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();
+}
+
+fn page_names(folder: &Folder) -> Vec<&str> {
+    folder.pages().iter().map(|page| page.file_name()).collect()
+}
+
+fn file_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+// フォルダーを開くと、PNGだけが辞書順のページになり、ファイル名に000-からの連番が付く。
+#[test]
+fn opening_a_folder_numbers_its_png_files_in_dictionary_order() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-b.png");
+    write_png(dir.path(), "sample-a.png");
+    fs::write(dir.path().join("note.txt"), "text").unwrap();
+
+    let folder = Folder::open(dir.path()).unwrap();
+
+    assert_eq!(
+        page_names(&folder),
+        ["000-sample-a.png", "001-sample-b.png"]
+    );
+    assert_eq!(
+        file_names(dir.path()),
+        ["000-sample-a.png", "001-sample-b.png", "note.txt"]
+    );
+}
