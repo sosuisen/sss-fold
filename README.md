@@ -47,3 +47,11 @@ cargo cov --html     # a line by line report in target/llvm-cov/html/index.html
 A `.zine` file is a file of [sss-zine](https://github.com/sosuisen/sss-zine). The app shows the `thumbnail.jpg` inside it.
 
 The exports cannot draw `.zine` pages yet. They need the PNG export of sss-zine, which is not connected. Until then, an export of a folder with `.zine` pages shows an error.
+
+## Story map image
+
+`docs/sss-fold.png` is made from `docs/storymap.md`. After you change the story map, make the image again. Run this command in the `tools` folder:
+
+```
+cargo run -p storymap-image
+```
