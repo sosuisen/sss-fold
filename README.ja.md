@@ -1,59 +1,37 @@
 # sss-fold
 
-[English](README.md) | 日本語
+[English](README.md)
 
-[Freya](https://freyaui.dev)で作った面付けアプリです。フォルダーの中のPNGと`.zine`をページとして並べ、順序を入れ替えて、PDFや連番の画像に書き出します。
+sss-foldは、ページを並べて1冊にまとめるための、シンプルなツールです。
 
-## 実行
+- フォルダーを開くと、中のPNGと`.zine`がページになります。
+- ページをドラッグして、順序を決められます。
+- ページは、1つのPDF、または連番のPNG画像として書き出せます。
 
-```
-cargo run -p sss-fold
-cargo run -p sss-fold -- <フォルダー>
-```
+`.zine`は、[sss-zine](https://github.com/sosuisen/sss-zine)で作ったページです。
+sss-zineが1ページを作り、sss-foldがページをまとめます。
 
-アプリは、ページのファイル名を変えません。ページの順序は、開いたフォルダーの中の`sss-fold.json`に保存します。
+sss-foldは、元のファイル名を変えません。
+ページの順序は、開いたフォルダーの中の`sss-fold.json`に保存します。
 
-## 検査
+## 実装済みの機能と開発予定
 
-```
-cargo fmt --check
-cargo clippy --workspace --all-targets
-cargo doc --no-deps --workspace
-cargo test --workspace
-```
+![sss-foldのストーリーマップ](docs/sss-fold.png)
 
-Clippyは、docコメントも検査します。`Result`を返す公開の関数には、`# Errors`の節が要ります。panicしうる公開の関数には、`# Panics`の節が要ります。節がないと、エラーになります。
+チェックのついた機能は実装済みです。
 
-## カバレッジ
+## sss-foldがしないこと
 
-道具を一度だけ入れます。
+- ページを作ったり、編集したりはしません。画像に描いたり、切り抜いたりはできません。
+- 1枚の紙に2ページ以上を並べることはしません。PDFの1ページは、1つの画像です。
+- `.zine`のページの書き出しは、まだできません。sss-zineのPNGエクスポートが、まだつながっていないためです。それまでは、`.zine`のページがあるフォルダーを書き出すと、エラーが表示されます。
 
-```
-rustup component add llvm-tools-preview
-cargo install cargo-llvm-cov --locked
-```
+## 動作環境
 
-カバレッジを測ります。
+- Windows
 
-```
-cargo cov            # ファイルごとの表
-cargo cov --html     # target/llvm-cov/html/index.html に行ごとの報告
-```
+今のところ、ビルドとテストはWindowsでだけ行っています。
 
-行カバレッジが90%未満のとき、`cargo cov`は失敗します。
+## 開発
 
-`crates/app/src/main.rs`は、測定から除いています。ウィンドウとOSのダイアログを開く入口で、通常のテストでは実行できないためです。
-
-## zineのファイル
-
-`.zine`は、[sss-zine](https://github.com/sosuisen/sss-zine)のファイルです。アプリは、その中の`thumbnail.jpg`を表示します。
-
-書き出しでは、まだ`.zine`のページを描けません。sss-zineのPNGエクスポートが必要ですが、まだつながっていません。それまでは、`.zine`のページがあるフォルダーを書き出すと、エラーが表示されます。
-
-## ストーリーマップの画像
-
-`docs/sss-fold.png`は、`docs/storymap.md`から作ります。ストーリーマップを変えたら、画像を作り直します。`tools`フォルダーで次のコマンドを実行します。
-
-```
-cargo run -p storymap-image
-```
+ビルド、テスト、コードの検査の方法は、[BUILD.md](BUILD.md)にあります（英語）。
