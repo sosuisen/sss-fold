@@ -23,6 +23,7 @@ const CELL_HEIGHT: f32 = 250.;
 const BAR_WIDTH: f32 = 4.;
 const LABEL_HEIGHT: f32 = 24.;
 const ACCENT: (u8, u8, u8) = (0, 120, 215);
+const DROP_HINT: &str = "画像や.zineファイルを含むフォルダーをここへドロップしてください";
 const EXPORTING: &str = "書き出しています…";
 const EXPORTED: &str = "できました！";
 const EXPORT_PAUSE: Duration = Duration::from_millis(1);
@@ -315,6 +316,7 @@ impl Component for Stage {
         let hover_gap = self.hover_gap;
         let mut file_hover = self.file_hover;
         let pages = session.pages.read().clone();
+        let is_open = session.folder.read().is_some();
         let dir = session
             .folder
             .peek()
@@ -355,18 +357,37 @@ impl Component for Stage {
                 })
                 .width(Size::fill())
                 .height(Size::fill())
-                .child(
-                    ScrollView::new().child(
-                        rect()
-                            .width(Size::fill())
-                            .horizontal()
-                            .content(Content::wrap())
-                            .padding(8.)
-                            .children(cells),
-                    ),
-                ),
+                .child(if is_open {
+                    page_grid(cells).into_element()
+                } else {
+                    drop_hint().into_element()
+                }),
             )
     }
+}
+
+fn page_grid(cells: impl Iterator<Item = Element>) -> impl IntoElement {
+    ScrollView::new().child(
+        rect()
+            .width(Size::fill())
+            .horizontal()
+            .content(Content::wrap())
+            .padding(8.)
+            .children(cells),
+    )
+}
+
+fn drop_hint() -> impl IntoElement {
+    rect()
+        .width(Size::fill())
+        .height(Size::fill())
+        .center()
+        .child(
+            label()
+                .text(DROP_HINT)
+                .font_size(16.)
+                .color((110, 110, 110)),
+        )
 }
 
 #[derive(PartialEq)]
