@@ -5,7 +5,11 @@
 use std::{env, path::PathBuf};
 
 use freya::prelude::*;
+#[cfg(not(windows))]
+use freya::winit::{event_loop::ActiveEventLoop, window::WindowAttributes};
 use sss_fold::{Dialogs, ZineDrawer};
+#[cfg(windows)]
+use windows_icon::with_icons;
 
 fn main() {
     let initial_dir = env::args_os().nth(1).map(PathBuf::from);
@@ -17,9 +21,46 @@ fn main() {
                 sss_fold::app(initial_dir.clone(), dialogs.clone(), drawer.clone())
             })
             .with_title("sss-fold")
-            .with_size(1000., 720.),
+            .with_size(1000., 720.)
+            .with_window_attributes(with_icons),
         ),
     );
+}
+
+#[cfg(not(windows))]
+fn with_icons(attributes: WindowAttributes, _event_loop: &ActiveEventLoop) -> WindowAttributes {
+    attributes
+}
+
+#[cfg(windows)]
+mod windows_icon {
+    use freya::winit::{
+        dpi::PhysicalSize,
+        event_loop::ActiveEventLoop,
+        platform::windows::{IconExtWindows, WindowAttributesExtWindows},
+        window::{Icon, WindowAttributes},
+    };
+
+    const ICON_RESOURCE: u16 = 1;
+    const SMALL_ICON_SIZE: f64 = 16.;
+    const LARGE_ICON_SIZE: f64 = 32.;
+
+    pub(super) fn with_icons(
+        attributes: WindowAttributes,
+        event_loop: &ActiveEventLoop,
+    ) -> WindowAttributes {
+        let scale = event_loop
+            .primary_monitor()
+            .map_or(1., |monitor| monitor.scale_factor());
+        attributes
+            .with_window_icon(icon(SMALL_ICON_SIZE * scale))
+            .with_taskbar_icon(icon(LARGE_ICON_SIZE * scale))
+    }
+
+    fn icon(size: f64) -> Option<Icon> {
+        let size = size.round() as u32;
+        Icon::from_resource(ICON_RESOURCE, Some(PhysicalSize::new(size, size))).ok()
+    }
 }
 
 async fn pick_folder() -> Option<PathBuf> {

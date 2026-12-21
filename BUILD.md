@@ -9,6 +9,20 @@ cargo run -p sss-fold
 cargo run -p sss-fold -- <folder>
 ```
 
+On Windows, the build needs the Windows SDK. It uses the resource compiler `rc.exe` to put the icon into the exe file.
+
+## App icon
+
+`images/icon.ico` is the icon of the app on Windows.
+The build script `crates/app/build.rs` puts it into the exe file.
+The window and the taskbar read their icons from the exe file.
+The installer uses the same file for the Start menu shortcut and for the list of installed apps.
+To change the icon, replace `images/icon.ico` and build again.
+
+`images/icon.png` is the picture that the icon was made from. The README files show it.
+`images/icon.clip` is the source file of the picture.
+`images/icon.icns` is the icon for macOS. Nothing uses it yet.
+
 ## Checks
 
 ```
@@ -110,7 +124,7 @@ The workflow `.github/workflows/release.yml` then does these steps on Windows.
 
 1. It reads the version from the tag.
 2. It runs the tests again on the tagged commit.
-3. It builds the app in release mode.
+3. It builds the app in release mode, with the C runtime inside the exe file. So the app starts on a PC that has no Visual C++ Redistributable.
 4. It builds the installer `sss-fold-1.2.3-x64.msi`.
 5. It creates a GitHub Release for the tag and adds the installer to it.
 
@@ -125,10 +139,10 @@ The installer is not signed. Windows may show a warning when you open it.
 Install [WiX Toolset v3](https://github.com/wixtoolset/wix3/releases) once. Then run these commands.
 
 ```
-cargo build --release -p sss-fold
+cargo build --release -p sss-fold --config "target.x86_64-pc-windows-msvc.rustflags=['-C','target-feature=+crt-static']"
 pwsh scripts/msi.ps1 -Version 0.0.1
 ```
 
 The installer is written to `target\wix`. The source of the installer is `wix/main.wxs`.
 
-A pull request that changes the workflow, `wix/`, or `scripts/msi.ps1` also builds the installer. It keeps the installer as an artifact of the run and makes no release.
+A pull request that changes the workflow, `wix/`, `scripts/msi.ps1`, the icon, or the build script also builds the installer. It keeps the installer as an artifact of the run and makes no release.
