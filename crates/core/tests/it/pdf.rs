@@ -115,3 +115,21 @@ fn exporting_writes_jpeg_bmp_gif_and_webp_pages_at_their_sizes() {
         [(144., 72.), (72., 144.), (72., 144.), (72., 144.)]
     );
 }
+
+// PDFのタイトルのプロパティは、空である。
+#[test]
+fn exporting_leaves_the_title_of_the_pdf_empty() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample.png", 2, 3);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &no_zine).unwrap();
+
+    let bytes = fs::read(&pdf).unwrap();
+    let document =
+        PdfDocument::parse(&bytes, &PdfParseOptions::default(), &mut Vec::new()).unwrap();
+    assert_eq!(document.metadata.info.document_title, "");
+    assert!(!bytes.windows(8).any(|window| window == b"sss-fold"));
+}
