@@ -1,7 +1,10 @@
 use std::{fs, io::Cursor, path::Path};
 
-use image::{ImageDecoder, ImageError, ImageReader, metadata::Orientation};
-use printpdf::{Op, PdfDocument, PdfPage, PdfSaveOptions, Pt, RawImage, XObjectTransform};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, metadata::Orientation};
+use printpdf::{
+    Op, PdfDocument, PdfPage, PdfSaveOptions, Pt, RawImage, RawImageData, RawImageFormat,
+    XObjectTransform,
+};
 
 use crate::{
     Folder, Page,
@@ -113,7 +116,25 @@ fn upright_image(bytes: &[u8]) -> Result<RawImage, String> {
     }
     let mut image = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
     image.apply_orientation(orientation);
-    RawImage::from_dynamic_image(image)
+    raw_image(image)
+}
+
+fn raw_image(image: DynamicImage) -> Result<RawImage, String> {
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    let (data_format, pixels) = match image {
+        DynamicImage::ImageLuma16(buffer) => (RawImageFormat::R16, buffer.into_raw()),
+        DynamicImage::ImageLumaA16(buffer) => (RawImageFormat::RG16, buffer.into_raw()),
+        DynamicImage::ImageRgb16(buffer) => (RawImageFormat::RGB16, buffer.into_raw()),
+        DynamicImage::ImageRgba16(buffer) => (RawImageFormat::RGBA16, buffer.into_raw()),
+        other => return RawImage::from_dynamic_image(other),
+    };
+    Ok(RawImage {
+        pixels: RawImageData::U16(pixels),
+        width,
+        height,
+        data_format,
+        tag: Vec::new(),
+    })
 }
 
 fn exif_orientation(bytes: &[u8]) -> Result<Orientation, ImageError> {
