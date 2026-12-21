@@ -873,3 +873,14 @@ fn toolbar_and_stage_are_dark_and_their_characters_are_light() {
     assert_dark_with_light_characters(&picture, label_area(&runner, &status));
     assert_dark_with_light_characters(&picture, label_area(&runner, "sample-a.png"));
 }
+
+// フォルダーを開いていないときの案内は、暗いステージの上で読める明るさで描かれる。
+#[test]
+fn drop_hint_is_drawn_light_on_the_dark_stage() {
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    let picture = snapshot(&mut runner);
+
+    let lightest = lightest_in(&picture, label_area(&runner, DROP_HINT));
+    assert!(lightest > 150, "lightest {lightest}");
+}
