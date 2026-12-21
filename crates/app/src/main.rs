@@ -7,7 +7,7 @@ use std::{env, path::PathBuf};
 use freya::prelude::*;
 #[cfg(not(windows))]
 use freya::winit::{event_loop::ActiveEventLoop, window::WindowAttributes};
-use sss_fold::{AppExit, Dialogs, ZineDrawer};
+use sss_fold::{AppExit, Browser, Dialogs, ZineDrawer};
 #[cfg(windows)]
 use windows_icon::with_icons;
 
@@ -16,6 +16,7 @@ fn main() {
     let dialogs = Dialogs::new(pick_folder, save_pdf, pick_folder);
     let drawer = ZineDrawer::sss_zine();
     let exit = AppExit::platform();
+    let browser = Browser::platform();
     launch(
         LaunchConfig::new().with_window(
             WindowConfig::new(move || {
@@ -24,6 +25,7 @@ fn main() {
                     dialogs.clone(),
                     drawer.clone(),
                     exit.clone(),
+                    browser.clone(),
                 )
             })
             .with_title("sss-fold")

@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc};
 
 use freya::prelude::*;
 
-use crate::AppExit;
+use crate::{AppExit, Browser};
 
 const FILE_MENU: &str = "ファイル";
 const ABOUT_ITEM: &str = "このアプリについて";
@@ -11,6 +11,7 @@ const APP_URL: &str = "https://github.com/sosuisen/sss-fold/";
 const COPYRIGHT: &str = "(c) Hidekazu Kubota";
 const ICON_PNG: &[u8] = include_bytes!("../../../images/icon.png");
 const ICON_SIZE: f32 = 48.;
+const LINK_COLOR: (u8, u8, u8) = (0, 102, 204);
 
 const BAR_BACKGROUND: (u8, u8, u8) = (40, 40, 40);
 const BAR_TEXT: (u8, u8, u8) = (255, 255, 255);
@@ -19,6 +20,7 @@ const BAR_HOVER: (u8, u8, u8) = (70, 70, 70);
 #[derive(PartialEq)]
 pub(crate) struct MenuBar {
     pub(crate) exit: AppExit,
+    pub(crate) browser: Browser,
 }
 
 impl Component for MenuBar {
@@ -63,7 +65,10 @@ impl Component for MenuBar {
                         (*is_open.read()).then(|| items(is_open, about, inside, exit.clone())),
                     ),
             )
-            .child(AboutDialog { shown: about })
+            .child(AboutDialog {
+                shown: about,
+                browser: self.browser.clone(),
+            })
     }
 }
 
@@ -115,11 +120,13 @@ impl PressedInside {
 #[derive(PartialEq)]
 struct AboutDialog {
     shown: State<bool>,
+    browser: Browser,
 }
 
 impl Component for AboutDialog {
     fn render(&self) -> impl IntoElement {
         let mut shown = self.shown;
+        let browser = self.browser.clone();
 
         Popup::new()
             .width(Size::px(360.))
@@ -146,7 +153,7 @@ impl Component for AboutDialog {
                                             ))
                                             .font_size(16.),
                                     )
-                                    .child(APP_URL)
+                                    .child(link(APP_URL, browser))
                                     .child(COPYRIGHT),
                             ),
                     ),
@@ -160,4 +167,16 @@ impl Component for AboutDialog {
                 )
             })
     }
+}
+
+fn link(url: &'static str, browser: Browser) -> Rect {
+    rect()
+        .cursor(CursorIcon::Pointer)
+        .on_press(move |_| browser.open(url))
+        .child(
+            label()
+                .text(url)
+                .color(LINK_COLOR)
+                .text_decoration(TextDecoration::Underline),
+        )
 }
