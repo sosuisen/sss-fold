@@ -332,7 +332,7 @@ impl Component for PageCell {
             .drag_element(
                 rect()
                     .padding(6.)
-                    .background((255, 255, 255))
+                    .theme_background()
                     .border(Border::new().fill(ACCENT).width(1.))
                     .child(label().text(name.clone()).font_size(12.)),
             )
