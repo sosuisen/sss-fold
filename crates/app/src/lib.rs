@@ -217,7 +217,8 @@ impl Component for ExportDialog {
                             .width(Size::fill())
                             .spacing(12.)
                             .child(EXPORTING)
-                            .child(ProgressBar::new(percent(done, total))),
+                            .child(ProgressBar::new(percent(done, total)).show_progress(false))
+                            .child(format!("{done} / {total}")),
                     ),
                 ),
                 _ => el.child(PopupContent::new().child(EXPORTED)).child(
