@@ -374,7 +374,7 @@ fn dropping_another_folder_on_a_page_switches_to_that_folder() {
 }
 
 const ACCENT: image::Rgba<u8> = image::Rgba([0, 120, 215, 255]);
-const PLACEHOLDER: image::Rgba<u8> = image::Rgba([225, 225, 225, 255]);
+const PLACEHOLDER: image::Rgba<u8> = image::Rgba([90, 90, 90, 255]);
 const PAGE_WIDTH: u32 = 180;
 const BAR_WIDTH: usize = 4;
 
@@ -437,7 +437,7 @@ fn dragging_over_the_right_half_of_the_first_page_marks_only_the_gap_after_it() 
     );
 }
 
-// thumbnail.jpgのない.zineのページは、灰色の枠で表示される。
+// thumbnail.jpgのない.zineのページは、暗い背景より少し明るい灰色の枠で表示される。
 #[test]
 fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
     let dir = TempDir::new().unwrap();
@@ -804,4 +804,143 @@ fn pressing_the_url_in_about_opens_it_in_the_browser() {
     click_label(&mut runner, APP_URL);
 
     assert_eq!(*opened.borrow(), [APP_URL]);
+}
+
+type Area = (f32, f32, f32, f32);
+
+fn label_area(runner: &TestingRunner, text: &str) -> Area {
+    runner
+        .find(|node, element| {
+            let label = Label::try_downcast(element)?;
+            (label.text == text).then(|| {
+                let area = node.layout().area;
+                (area.min_x(), area.min_y(), area.max_x(), area.max_y())
+            })
+        })
+        .unwrap_or_else(|| panic!("no label {text}"))
+}
+
+fn rgb_at(picture: &image::RgbaImage, x: f32, y: f32) -> [u8; 3] {
+    let pixel = picture.get_pixel(x as u32, y as u32);
+    [pixel[0], pixel[1], pixel[2]]
+}
+
+fn is_dark(color: [u8; 3]) -> bool {
+    color.iter().all(|&channel| channel < 100)
+}
+
+fn lightest_in(picture: &image::RgbaImage, (left, top, right, bottom): Area) -> u8 {
+    let mut lightest = 0;
+    for y in top as u32..bottom as u32 {
+        for x in left as u32..right as u32 {
+            let pixel = picture.get_pixel(x, y);
+            lightest = lightest.max(pixel[0].min(pixel[1]).min(pixel[2]));
+        }
+    }
+    lightest
+}
+
+fn assert_dark_with_light_characters(picture: &image::RgbaImage, label: Area) {
+    let (left, top, _, bottom) = label;
+    let background = rgb_at(picture, left - 4., (top + bottom) / 2.);
+    assert!(is_dark(background), "background {background:?}");
+    let lightest = lightest_in(picture, label);
+    assert!(lightest > 200, "lightest {lightest}");
+}
+
+// 「このアプリについて」のダイアログは、暗い背景で塗られ、文字は明るい色で描かれる。
+#[test]
+fn about_dialog_is_dark_and_its_characters_are_light() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+
+    let picture = snapshot(&mut runner);
+
+    assert_dark_with_light_characters(&picture, label_area(&runner, COPYRIGHT));
+}
+
+// ツールバーとステージは、暗い背景で塗られ、文字は明るい色で描かれる。
+#[test]
+fn toolbar_and_stage_are_dark_and_their_characters_are_light() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let mut runner = launch(dir.path());
+    runner.poll(Duration::from_millis(10), Duration::from_millis(100));
+
+    let picture = snapshot(&mut runner);
+
+    let status = dir.path().display().to_string();
+    assert_dark_with_light_characters(&picture, label_area(&runner, &status));
+    assert_dark_with_light_characters(&picture, label_area(&runner, "sample-a.png"));
+}
+
+// フォルダーを開いていないときの案内は、暗いステージの上で読める明るさで描かれる。
+#[test]
+fn drop_hint_is_drawn_light_on_the_dark_stage() {
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    let picture = snapshot(&mut runner);
+
+    let lightest = lightest_in(&picture, label_area(&runner, DROP_HINT));
+    assert!(lightest > 150, "lightest {lightest}");
+}
+
+// ドラッグ中にカーソルに付いて動くページ名の札は、暗い背景で塗られ、文字は明るい色で描かれる。
+#[test]
+fn drag_label_is_dark_and_its_characters_are_light() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    drag_third_page_to(&mut runner, 400.);
+
+    let picture = snapshot(&mut runner);
+    let labels = runner.find_many(|node, element| {
+        let label = Label::try_downcast(element)?;
+        (label.text == "sample-c.png").then(|| {
+            let area = node.layout().area;
+            (area.min_x(), area.min_y(), area.max_x(), area.max_y())
+        })
+    });
+    let drag_label = labels
+        .iter()
+        .copied()
+        .find(|&(_, top, ..)| (top - FIRST_ROW_Y as f32).abs() < 40.)
+        .unwrap_or_else(|| panic!("no label that follows the cursor: {labels:?}"));
+    assert_dark_with_light_characters(&picture, drag_label);
+}
+
+// 「このアプリについて」のURLのリンクは、暗いダイアログの上で読める、明るい青で描かれる。
+#[test]
+fn link_in_about_is_drawn_in_a_light_blue() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+
+    let picture = snapshot(&mut runner);
+
+    let lightest = lightest_in(&picture, label_area(&runner, APP_URL));
+    assert!(lightest > 90, "lightest {lightest}");
+}
+
+// 「ファイル」のメニューの中は、ダイアログの背景より明るい色で塗られる。
+#[test]
+fn file_menu_is_brighter_than_the_dialog() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+    let picture = snapshot(&mut runner);
+    let (left, top, _, bottom) = label_area(&runner, COPYRIGHT);
+    let dialog = rgb_at(&picture, left - 4., (top + bottom) / 2.);
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    click_label(&mut runner, FILE_MENU);
+
+    let picture = snapshot(&mut runner);
+    let (left, top, _, bottom) = label_area(&runner, ABOUT_ITEM);
+    let inside = rgb_at(&picture, left - 4., (top + bottom) / 2.);
+    assert!(
+        inside
+            .iter()
+            .zip(dialog)
+            .all(|(&menu, dialog)| menu > dialog),
+        "menu {inside:?}, dialog {dialog:?}"
+    );
 }

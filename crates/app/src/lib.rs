@@ -9,6 +9,7 @@ mod browser;
 mod dialogs;
 mod export;
 mod menu;
+mod theme;
 mod zine_drawer;
 
 pub use app_exit::AppExit;
@@ -18,6 +19,7 @@ pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
 use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
+use theme::{PLACEHOLDER, WINDOW, app_theme, colors};
 pub use zine_drawer::ZineDrawer;
 
 const CELL_WIDTH: f32 = 180.;
@@ -135,8 +137,8 @@ pub fn app(
     rect()
         .width(Size::fill())
         .height(Size::fill())
-        .background((245, 245, 245))
-        .color((30, 30, 30))
+        .background(WINDOW)
+        .theme_color()
         .on_global_file_hover(move |_| file_hover.set_if_modified(true))
         .on_global_file_hover_cancelled(move |_| file_hover.set_if_modified(false))
         .child(MenuBar { exit, browser })
@@ -153,34 +155,6 @@ pub fn app(
         .child(ExportDialog {
             progress: session.progress,
         })
-}
-
-fn app_theme() -> Theme {
-    let mut theme = light_theme();
-    let square = Preference::Specific(CornerRadius::new_all(0.));
-    let container = theme
-        .get::<MenuContainerThemePreference>("menu_container")
-        .cloned()
-        .expect("the light theme has a menu container");
-    theme.set(
-        "menu_container",
-        MenuContainerThemePreference {
-            corner_radius: square.clone(),
-            ..container
-        },
-    );
-    let item = theme
-        .get::<MenuItemThemePreference>("menu_item")
-        .cloned()
-        .expect("the light theme has a menu item");
-    theme.set(
-        "menu_item",
-        MenuItemThemePreference {
-            corner_radius: square,
-            ..item
-        },
-    );
-    theme
 }
 
 #[derive(PartialEq)]
@@ -336,7 +310,7 @@ fn drop_hint() -> impl IntoElement {
             label()
                 .text(DROP_HINT)
                 .font_size(16.)
-                .color((110, 110, 110)),
+                .color(colors().text_secondary),
         )
 }
 
@@ -358,7 +332,7 @@ impl Component for PageCell {
             .drag_element(
                 rect()
                     .padding(6.)
-                    .background((255, 255, 255))
+                    .theme_background()
                     .border(Border::new().fill(ACCENT).width(1.))
                     .child(label().text(name.clone()).font_size(12.)),
             )
@@ -437,7 +411,7 @@ impl Component for Thumbnail {
                         .height(Size::fill()),
                 )
             })
-            .maybe(missing, |el| el.background((225, 225, 225)).child(".zine"))
+            .maybe(missing, |el| el.background(PLACEHOLDER).child(".zine"))
     }
 }
 

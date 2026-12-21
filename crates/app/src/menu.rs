@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc};
 
 use freya::prelude::*;
 
-use crate::{AppExit, Browser};
+use crate::{AppExit, Browser, theme::colors};
 
 const FILE_MENU: &str = "ファイル";
 const ABOUT_ITEM: &str = "このアプリについて";
@@ -11,7 +11,6 @@ const APP_URL: &str = "https://github.com/sosuisen/sss-fold/";
 const COPYRIGHT: &str = "(c) Hidekazu Kubota";
 const ICON_PNG: &[u8] = include_bytes!("../../../images/icon.png");
 const ICON_SIZE: f32 = 48.;
-const LINK_COLOR: (u8, u8, u8) = (0, 102, 204);
 
 const BAR_BACKGROUND: (u8, u8, u8) = (40, 40, 40);
 const BAR_TEXT: (u8, u8, u8) = (255, 255, 255);
@@ -176,7 +175,7 @@ fn link(url: &'static str, browser: Browser) -> Rect {
         .child(
             label()
                 .text(url)
-                .color(LINK_COLOR)
+                .color(colors().text_highlight)
                 .text_decoration(TextDecoration::Underline),
         )
 }
