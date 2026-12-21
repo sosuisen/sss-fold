@@ -36,6 +36,14 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
+      - name: Write the version into Cargo.toml
+        shell: bash
+        run: |
+          sed -i "s/^version = \"0\.0\.0\"/version = \"$VERSION\"/" Cargo.toml
+          if ! grep -q "^version = \"$VERSION\"" Cargo.toml; then
+            echo "::error::Cargo.toml has no line version = \"0.0.0\" to replace."
+            exit 1
+          fi
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --no-fail-fast
       - name: Build the app with the C runtime inside the exe file

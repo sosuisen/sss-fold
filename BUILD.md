@@ -123,10 +123,11 @@ git push origin v1.2.3
 The workflow `.github/workflows/release.yml` then does these steps on Windows.
 
 1. It reads the version from the tag.
-2. It runs the tests again on the tagged commit.
-3. It builds the app in release mode, with the C runtime inside the exe file. So the app starts on a PC that has no Visual C++ Redistributable.
-4. It builds the installer `sss-fold-1.2.3-x64.msi`.
-5. It creates a GitHub Release for the tag and adds the installer to it.
+2. It writes the version into the root `Cargo.toml`. The app shows it in the about dialog. This change is not committed.
+3. It runs the tests again on the tagged commit.
+4. It builds the app in release mode, with the C runtime inside the exe file. So the app starts on a PC that has no Visual C++ Redistributable.
+5. It builds the installer `sss-fold-1.2.3-x64.msi`.
+6. It creates a GitHub Release for the tag and adds the installer to it.
 
 The tag must be `v<major>.<minor>.<patch>`, such as `v1.2.3`. Major and minor are at most 255. Patch is at most 65535. Windows Installer sets these limits. Any other tag makes the workflow fail.
 
