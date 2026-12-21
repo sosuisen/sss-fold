@@ -79,6 +79,14 @@ The CI does not run the mutation tests. They take a long time.
 cargo run -p storymap-image
 ```
 
+## sss-zine
+
+sss-fold draws a `.zine` page with the `sss-zine-render` crate of [sss-zine](https://github.com/sosuisen/sss-zine). The crate is not on crates.io. `crates/app/Cargo.toml` names a commit of the GitHub repository with `rev`.
+
+To use a newer sss-zine, change `rev` in both lines of `crates/app/Cargo.toml`: `sss-zine-render` and `sss-zine-document`. Then run the checks.
+
+sss-fold must use the same Freya version as sss-zine. Then the app has only one Skia.
+
 ## CI
 
 GitHub Actions runs the checks on every pull request and on every push to `main`. The workflow is `.github/workflows/ci.yml`. It runs on Windows.
