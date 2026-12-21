@@ -513,3 +513,144 @@ fn image_pages_of_every_format_show_their_pictures_as_thumbnails() {
         );
     }
 }
+
+const EXPORTING: &str = "書き出しています…";
+const EXPORTED: &str = "できました！";
+
+fn label_center(runner: &TestingRunner, text: &str) -> Option<(f64, f64)> {
+    runner.find(|node, element| {
+        let label = Label::try_downcast(element)?;
+        (label.text == text).then(|| {
+            let center = node.layout().area.center();
+            (f64::from(center.x), f64::from(center.y))
+        })
+    })
+}
+
+fn launch_exporting_pdf(dir: &Path, pdf: &Path) -> TestingRunner {
+    let dialogs = answering(None, Some(pdf.to_path_buf()), None);
+    launch_with(Some(dir.to_path_buf()), dialogs)
+}
+
+// PDFの書き出しが終わると、「できました！」とOKボタンのダイアログが表示される。
+#[test]
+fn a_dialog_with_an_ok_button_says_done_when_the_pdf_export_ends() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let mut runner = launch_exporting_pdf(dir.path(), &pdf);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(pdf.exists());
+    assert!(label_center(&runner, EXPORTED).is_some());
+    assert!(label_center(&runner, "OK").is_some());
+    assert_eq!(label_center(&runner, EXPORTING), None);
+}
+
+// 連番の書き出しが終わったときも、「できました！」のダイアログが表示される。
+#[test]
+fn the_dialog_says_done_when_the_numbered_export_ends() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, None, Some(out.path().to_path_buf()));
+    let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert!(out.path().join("001-sample-a.png").exists());
+    assert!(label_center(&runner, EXPORTED).is_some());
+}
+
+// OKボタンを押すと、ダイアログが閉じる。
+#[test]
+fn pressing_ok_closes_the_done_dialog() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let out = TempDir::new().unwrap();
+    let mut runner = launch_exporting_pdf(dir.path(), &out.path().join("pages.pdf"));
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+    runner.poll(Duration::from_millis(10), Duration::from_millis(300));
+
+    let (x, y) = label_center(&runner, "OK").unwrap();
+    click_and_settle(&mut runner, x, y);
+
+    assert_eq!(label_center(&runner, EXPORTED), None);
+}
+
+// 書き出しの途中は、済んだページ数と全体のページ数のダイアログが表示され、「できました！」はまだ表示されない。
+#[test]
+fn a_progress_dialog_is_shown_while_the_export_runs() {
+    let dir = TempDir::new().unwrap();
+    for name in ["sample-a.png", "sample-b.png", "sample-c.png"] {
+        write_png(dir.path(), name);
+    }
+    let out = TempDir::new().unwrap();
+    let mut runner = launch_exporting_pdf(dir.path(), &out.path().join("pages.pdf"));
+    runner.click_cursor(EXPORT_BUTTON);
+
+    let mut seen_running = false;
+    let mut seen_count = false;
+    for _ in 0..500 {
+        runner.poll_n(Duration::from_millis(1), 1);
+        if label_center(&runner, EXPORTED).is_some() {
+            break;
+        }
+        seen_running |= label_center(&runner, EXPORTING).is_some();
+        seen_count |= ["0 / 3", "1 / 3", "2 / 3", "3 / 3"]
+            .iter()
+            .any(|count| label_center(&runner, count).is_some());
+    }
+
+    assert!(seen_running);
+    assert!(seen_count);
+    assert!(label_center(&runner, EXPORTED).is_some());
+}
+
+// ダイアログが出ている間は、後ろのボタンを押しても、書き出しは始まらない。
+#[test]
+fn pressing_a_button_behind_the_dialog_does_not_start_an_export() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let out = TempDir::new().unwrap();
+    let numbered = TempDir::new().unwrap();
+    let dialogs = answering(
+        None,
+        Some(out.path().join("pages.pdf")),
+        Some(numbered.path().to_path_buf()),
+    );
+    let mut runner = launch_with(Some(dir.path().to_path_buf()), dialogs);
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+    runner.poll(Duration::from_millis(10), Duration::from_millis(300));
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert!(!numbered.path().join("001-sample-a.png").exists());
+}
+
+// 書き出しに失敗すると、ダイアログは閉じ、「できました！」は表示されない。
+#[test]
+fn a_failed_export_closes_the_dialog_without_saying_done() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, Some(out.path().join("pages.pdf")), None);
+    let drawer = ZineDrawer::new(|_| Err("cannot draw".to_string()));
+    let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert_eq!(label_center(&runner, EXPORTED), None);
+    assert_eq!(label_center(&runner, EXPORTING), None);
+    assert!(label_center(&runner, "sample.zine: cannot draw").is_some());
+}

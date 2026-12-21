@@ -22,6 +22,7 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 - ファイルの操作（コピー、順序の保存、書き出し）は、`core`にだけ書く。`app`は`Folder`のメソッドを呼ぶだけである。
 - ページの位置は「隙間の番号」で渡す。隙間`n`は、`n`番目のページの手前である。ページの数と同じ値は末尾を表す。
 - `core`は`.zine`を描かない。書き出しの関数は、`.zine`のパスからPNGのバイト列を作る関数（`ZineRenderer`）を引数で受け取る。画面は`ZineDrawer`として受け取り、`main.rs`が`ZineDrawer::sss_zine()`を渡す。
+- 書き出しは、1ページずつ進める（`PdfExport::add_page`、`export_numbered_page`）。画面は、1ページごとに進み具合を更新し、描画に戻る。
 - 画面のテストは、`freya-testing`でウィンドウなしに回す。結果は、フォルダーの中のファイル名で確かめる。
 
 ## 処理の流れ（ページの並べ替え）
@@ -56,3 +57,4 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 | `.zine`のページ | `crates/core/tests/it/zine.rs` |
 | 画面の操作 | `crates/app/tests/it/main.rs` |
 | 画面の部品 | `crates/app/src/lib.rs` |
+| 書き出しの進み具合のダイアログ | `crates/app/src/export.rs` |
