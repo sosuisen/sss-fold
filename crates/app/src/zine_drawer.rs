@@ -20,6 +20,15 @@ impl ZineDrawer {
         Self(Rc::new(draw))
     }
 
+    /// Creates the drawer that draws with sss-zine, at the pixel size of the sheet.
+    pub fn sss_zine() -> Self {
+        Self::new(|path| {
+            sss_zine_render::render_png(path, 1.)
+                .map(sss_zine_render::Rendered::into_png)
+                .map_err(|error| error.to_string())
+        })
+    }
+
     pub(crate) fn draw(&self, path: &Path) -> Result<Vec<u8>, String> {
         (self.0)(path)
     }

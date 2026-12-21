@@ -3982,6 +3982,7 @@ dependencies = [
  "rfd 0.18.0",
  "sss-fold-core",
  "sss-zine-document",
+ "sss-zine-render",
  "tempfile",
  "zip",
 ]
@@ -4008,6 +4009,16 @@ dependencies = [
  "serde",
  "serde_json",
  "zip",
+]
+
+[[package]]
+name = "sss-zine-render"
+version = "0.0.0"
+source = "git+https://github.com/sosuisen/sss-zine?rev=fffa596d903e2fbbbd2af1267ac3dc7b0b885595#fffa596d903e2fbbbd2af1267ac3dc7b0b885595"
+dependencies = [
+ "freya-skia-safe",
+ "sss-zine-document",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -5308,7 +5319,7 @@ dependencies = [
  "memchr",
  "nix",
  "typed-path",
- "windows-sys 0.101.0",
+ "windows-sys 0.60.2",
  "zeroize",
 ]
 

@@ -1,9 +1,6 @@
 //! The imposition app.
 
-use std::{
-    env,
-    path::{Path, PathBuf},
-};
+use std::{env, path::PathBuf};
 
 use freya::prelude::*;
 use sss_fold::{Dialogs, ZineDrawer};
@@ -11,7 +8,7 @@ use sss_fold::{Dialogs, ZineDrawer};
 fn main() {
     let initial_dir = env::args_os().nth(1).map(PathBuf::from);
     let dialogs = Dialogs::new(pick_folder, save_pdf, pick_folder);
-    let drawer = ZineDrawer::new(draw_zine);
+    let drawer = ZineDrawer::sss_zine();
     launch(
         LaunchConfig::new().with_window(
             WindowConfig::new(move || {
@@ -35,8 +32,4 @@ async fn save_pdf() -> Option<PathBuf> {
         .save_file()
         .await?;
     Some(file.path().to_path_buf())
-}
-
-fn draw_zine(_: &Path) -> Result<Vec<u8>, String> {
-    Err("sss-zineのPNGエクスポートが、まだつながっていません".to_string())
 }
