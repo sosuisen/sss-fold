@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Windows installer of sss-fold, for WiX Toolset v3.
+  scripts/msi.ps1 builds it. The version comes from the Git tag.
+  Never change UpgradeCode. Windows uses it to find an older sss-fold and replace it.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="sss-fold" Language="1033" Version="$(var.Version)" Manufacturer="sosuisen" UpgradeCode="4510074F-129B-4219-811A-A44FE505601A">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of sss-fold is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="sss-fold">
+          <Component Id="App" Guid="E118A22C-D4A9-4340-9338-1B922CF3C98F" Win64="yes">
+            <File Id="AppExe" Source="$(var.BinDir)\sss-fold.exe" KeyPath="yes">
+              <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="sss-fold" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+            </File>
+          </Component>
+          <Component Id="License" Guid="*" Win64="yes">
+            <File Id="LicenseFile" Source="$(var.RootDir)\LICENSE" Name="LICENSE.txt" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+
+    <Feature Id="Main" Title="sss-fold" Level="1">
+      <ComponentRef Id="App" />
+      <ComponentRef Id="License" />
+    </Feature>
+  </Product>
+</Wix>

@@ -1,0 +1,53 @@
+name: Release
+
+# A tag such as v1.2.3 builds the Windows installer and adds it to a GitHub Release.
+# A pull request that changes the installer builds it too, but makes no release.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "wix/**"
+      - "scripts/msi.ps1"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version from the tag
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "VERSION=0.0.0" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})$ ]] ||
+            [ "${BASH_REMATCH[1]}" -gt 255 ] || [ "${BASH_REMATCH[2]}" -gt 255 ] || [ "${BASH_REMATCH[3]}" -gt 65535 ]; then
+            echo "::error::The tag must be v<major>.<minor>.<patch>, such as v1.2.3. Major and minor are at most 255, and patch is at most 65535."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --no-fail-fast
+      - run: cargo build --release -p sss-fold
+      - name: Build the installer
+        shell: pwsh
+        run: scripts/msi.ps1 -Version $env:VERSION
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sss-fold-${{ env.VERSION }}-x64.msi
+          path: target/wix/sss-fold-${{ env.VERSION }}-x64.msi
+          if-no-files-found: error
+      - name: Create the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "target/wix/sss-fold-$VERSION-x64.msi" --title "$GITHUB_REF_NAME" --generate-notes
