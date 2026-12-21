@@ -10,12 +10,16 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of sss-fold is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <Icon Id="AppIcon.ico" SourceFile="$(var.RootDir)\images\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/sosuisen/sss-fold" />
+
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLFOLDER" Name="sss-fold">
           <Component Id="App" Guid="E118A22C-D4A9-4340-9338-1B922CF3C98F" Win64="yes">
             <File Id="AppExe" Source="$(var.BinDir)\sss-fold.exe" KeyPath="yes">
-              <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="sss-fold" WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+              <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="sss-fold" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon.ico" Advertise="yes" />
             </File>
           </Component>
           <Component Id="License" Guid="*" Win64="yes">
