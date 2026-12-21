@@ -654,3 +654,23 @@ fn a_failed_export_closes_the_dialog_without_saying_done() {
     assert_eq!(label_center(&runner, EXPORTING), None);
     assert!(label_center(&runner, "sample.zine: cannot draw").is_some());
 }
+
+const FILE_MENU: &str = "ファイル";
+const ABOUT_ITEM: &str = "このアプリについて";
+const QUIT_ITEM: &str = "終了";
+
+fn click_label(runner: &mut TestingRunner, text: &str) {
+    let (x, y) = label_center(runner, text).unwrap_or_else(|| panic!("no label {text}"));
+    click_and_settle(runner, x, y);
+}
+
+// 「ファイル」メニューを開くと、「このアプリについて」と「終了」が表示される。
+#[test]
+fn the_file_menu_shows_about_and_quit() {
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    click_label(&mut runner, FILE_MENU);
+
+    assert!(label_center(&runner, ABOUT_ITEM).is_some());
+    assert!(label_center(&runner, QUIT_ITEM).is_some());
+}
