@@ -4,13 +4,19 @@ use std::{io, path::PathBuf, time::Duration};
 
 use freya::prelude::*;
 
+mod app_exit;
+mod browser;
 mod dialogs;
 mod export;
+mod menu;
 mod zine_drawer;
 
+pub use app_exit::AppExit;
+pub use browser::Browser;
 use bytes::Bytes;
 pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
+use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
 pub use zine_drawer::ZineDrawer;
 
@@ -95,8 +101,16 @@ impl Session {
 /// Returns the root element of the app, which opens `initial_dir` at the start when given.
 ///
 /// The buttons ask `dialogs` for the folder to open and the file to export to. The exports draw
-/// `.zine` pages with `drawer`.
-pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs, drawer: ZineDrawer) -> impl IntoElement {
+/// `.zine` pages with `drawer`. Quit in the file menu calls `exit`. The
+/// URL in the about dialog opens in `browser`.
+pub fn app(
+    initial_dir: Option<PathBuf>,
+    dialogs: Dialogs,
+    drawer: ZineDrawer,
+    exit: AppExit,
+    browser: Browser,
+) -> impl IntoElement {
+    use_init_theme(app_theme);
     let session = Session {
         folder: use_state(|| None),
         pages: use_state(Vec::new),
@@ -125,6 +139,7 @@ pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs, drawer: ZineDrawer) -
         .color((30, 30, 30))
         .on_global_file_hover(move |_| file_hover.set_if_modified(true))
         .on_global_file_hover_cancelled(move |_| file_hover.set_if_modified(false))
+        .child(MenuBar { exit, browser })
         .child(Toolbar {
             session,
             dialogs,
@@ -138,6 +153,34 @@ pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs, drawer: ZineDrawer) -
         .child(ExportDialog {
             progress: session.progress,
         })
+}
+
+fn app_theme() -> Theme {
+    let mut theme = light_theme();
+    let square = Preference::Specific(CornerRadius::new_all(0.));
+    let container = theme
+        .get::<MenuContainerThemePreference>("menu_container")
+        .cloned()
+        .expect("the light theme has a menu container");
+    theme.set(
+        "menu_container",
+        MenuContainerThemePreference {
+            corner_radius: square.clone(),
+            ..container
+        },
+    );
+    let item = theme
+        .get::<MenuItemThemePreference>("menu_item")
+        .cloned()
+        .expect("the light theme has a menu item");
+    theme.set(
+        "menu_item",
+        MenuItemThemePreference {
+            corner_radius: square,
+            ..item
+        },
+    );
+    theme
 }
 
 #[derive(PartialEq)]

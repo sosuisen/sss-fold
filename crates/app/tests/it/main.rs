@@ -1,24 +1,26 @@
 //! Headless tests of the app window.
 
 use std::{
+    cell::{Cell, RefCell},
     fs::{self, File},
     io::{Cursor, Write},
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
 use std::time::Duration;
 
 use freya_testing::prelude::*;
-use sss_fold::{Dialogs, ZineDrawer};
+use sss_fold::{AppExit, Browser, Dialogs, ZineDrawer};
 use sss_fold_core::Folder;
 use sss_zine_document::{RgbColor, Sheet, SheetSize};
 use tempfile::TempDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-const FIRST_ROW_Y: f64 = 150.;
-const OPEN_BUTTON: (f64, f64) = (60., 25.);
-const EXPORT_BUTTON: (f64, f64) = (180., 25.);
-const NUMBERED_EXPORT_BUTTON: (f64, f64) = (300., 25.);
+const FIRST_ROW_Y: f64 = 178.;
+const OPEN_BUTTON: (f64, f64) = (60., 53.);
+const EXPORT_BUTTON: (f64, f64) = (180., 53.);
+const NUMBERED_EXPORT_BUTTON: (f64, f64) = (300., 53.);
 
 fn write_png(dir: &Path, name: &str) {
     image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();
@@ -87,8 +89,35 @@ fn launch_drawing_with(
     dialogs: Dialogs,
     drawer: ZineDrawer,
 ) -> TestingRunner {
+    launch_exiting_with(initial_dir, dialogs, drawer, AppExit::new(|| {}))
+}
+
+fn launch_exiting_with(
+    initial_dir: Option<PathBuf>,
+    dialogs: Dialogs,
+    drawer: ZineDrawer,
+    exit: AppExit,
+) -> TestingRunner {
+    launch_with_os(initial_dir, dialogs, drawer, exit, Browser::new(|_| {}))
+}
+
+fn launch_with_os(
+    initial_dir: Option<PathBuf>,
+    dialogs: Dialogs,
+    drawer: ZineDrawer,
+    exit: AppExit,
+    browser: Browser,
+) -> TestingRunner {
     let (mut runner, ()) = TestingRunner::new(
-        move || sss_fold::app(initial_dir.clone(), dialogs.clone(), drawer.clone()),
+        move || {
+            sss_fold::app(
+                initial_dir.clone(),
+                dialogs.clone(),
+                drawer.clone(),
+                exit.clone(),
+                browser.clone(),
+            )
+        },
         (800., 600.).into(),
         |_| {},
         1.,
@@ -424,9 +453,9 @@ fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
     assert_eq!(*picture.get_pixel(40, FIRST_ROW_Y as u32 - 40), PLACEHOLDER);
 }
 
-// ダイアログとzineの描き手は、コピーとは等しく、別に作ったものとは等しくない。
+// ダイアログ、zineの描き手、アプリの終わらせ方、ブラウザーは、コピーとは等しく、別に作ったものとは等しくない。
 #[test]
-fn dialogs_and_zine_drawers_equal_their_clones_and_nothing_else() {
+fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_else() {
     let dialogs = answering(None, None, None);
     let drawer = ZineDrawer::new(|_| Ok(Vec::new()));
 
@@ -434,6 +463,12 @@ fn dialogs_and_zine_drawers_equal_their_clones_and_nothing_else() {
     assert!(dialogs != answering(None, None, None));
     assert!(drawer == drawer.clone());
     assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new())));
+    let exit = AppExit::new(|| {});
+    assert!(exit == exit.clone());
+    assert!(exit != AppExit::new(|| {}));
+    let browser = Browser::new(|_| {});
+    assert!(browser == browser.clone());
+    assert!(browser != Browser::new(|_| {}));
 }
 
 // ドラッグ中にページの上から何もない所へ出ると、ドロップできる印が消える。
@@ -653,4 +688,120 @@ fn a_failed_export_closes_the_dialog_without_saying_done() {
     assert_eq!(label_center(&runner, EXPORTED), None);
     assert_eq!(label_center(&runner, EXPORTING), None);
     assert!(label_center(&runner, "sample.zine: cannot draw").is_some());
+}
+
+const FILE_MENU: &str = "ファイル";
+const ABOUT_ITEM: &str = "このアプリについて";
+const QUIT_ITEM: &str = "終了";
+
+fn click_label(runner: &mut TestingRunner, text: &str) {
+    let (x, y) = label_center(runner, text).unwrap_or_else(|| panic!("no label {text}"));
+    click_and_settle(runner, x, y);
+}
+
+// 「ファイル」メニューを開くと、「このアプリについて」と「終了」が表示される。
+#[test]
+fn the_file_menu_shows_about_and_quit() {
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    click_label(&mut runner, FILE_MENU);
+
+    assert!(label_center(&runner, ABOUT_ITEM).is_some());
+    assert!(label_center(&runner, QUIT_ITEM).is_some());
+}
+
+const APP_URL: &str = "https://github.com/sosuisen/sss-fold/";
+const COPYRIGHT: &str = "(c) Hidekazu Kubota";
+
+fn open_about(runner: &mut TestingRunner) {
+    click_label(runner, FILE_MENU);
+    click_label(runner, ABOUT_ITEM);
+}
+
+// 「このアプリについて」を選ぶと、アプリの名前と今のバージョン、URL、著作権とOKボタンのダイアログが表示される。
+#[test]
+fn about_shows_the_name_version_url_and_copyright_of_the_app() {
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    open_about(&mut runner);
+
+    let title = format!("sss-fold ver.{}", env!("CARGO_PKG_VERSION"));
+    assert!(label_center(&runner, &title).is_some(), "{title}");
+    assert!(label_center(&runner, APP_URL).is_some());
+    assert!(label_center(&runner, COPYRIGHT).is_some());
+    assert!(label_center(&runner, "OK").is_some());
+}
+
+// 「このアプリについて」のダイアログは、OKボタンで閉じる。
+#[test]
+fn pressing_ok_closes_the_about_dialog() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+
+    click_label(&mut runner, "OK");
+
+    assert!(label_center(&runner, COPYRIGHT).is_none());
+}
+
+// 「終了」を選ぶと、アプリが終わる。
+#[test]
+fn quit_ends_the_app() {
+    let exits = Rc::new(Cell::new(0));
+    let exit = AppExit::new({
+        let exits = exits.clone();
+        move || exits.set(exits.get() + 1)
+    });
+    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let mut runner = launch_exiting_with(None, answering(None, None, None), drawer, exit);
+
+    click_label(&mut runner, FILE_MENU);
+    click_label(&mut runner, QUIT_ITEM);
+
+    assert_eq!(exits.get(), 1);
+}
+
+// メニューの外を押すと、ファイルメニューが閉じる。
+#[test]
+fn pressing_outside_the_file_menu_closes_it() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    click_label(&mut runner, FILE_MENU);
+
+    click_and_settle(&mut runner, 600., 400.);
+
+    assert!(label_center(&runner, ABOUT_ITEM).is_none());
+}
+
+// Escキーを押すと、ファイルメニューが閉じる。
+#[test]
+fn escape_closes_the_file_menu() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    click_label(&mut runner, FILE_MENU);
+
+    runner.press_key(Key::Named(NamedKey::Escape));
+    runner.sync_and_update();
+
+    assert!(label_center(&runner, ABOUT_ITEM).is_none());
+}
+
+// 「このアプリについて」のURLを押すと、そのURLがブラウザーで開かれる。
+#[test]
+fn pressing_the_url_in_about_opens_it_in_the_browser() {
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let browser = Browser::new({
+        let opened = opened.clone();
+        move |url| opened.borrow_mut().push(url.to_owned())
+    });
+    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let mut runner = launch_with_os(
+        None,
+        answering(None, None, None),
+        drawer,
+        AppExit::new(|| {}),
+        browser,
+    );
+    open_about(&mut runner);
+
+    click_label(&mut runner, APP_URL);
+
+    assert_eq!(*opened.borrow(), [APP_URL]);
 }
