@@ -482,3 +482,34 @@ fn the_drop_hint_is_not_shown_after_a_folder_is_opened() {
 
     assert_eq!(drop_hint_center(&runner), None);
 }
+
+// PNG、JPEG、BMP、GIF、WebPのページは、どれも画像がサムネイルとして表示される。
+#[test]
+fn image_pages_of_every_format_show_their_pictures_as_thumbnails() {
+    for name in [
+        "sample.png",
+        "sample.jpg",
+        "sample.bmp",
+        "sample.gif",
+        "sample.webp",
+    ] {
+        let dir = TempDir::new().unwrap();
+        image::RgbaImage::from_pixel(90, 90, image::Rgba([220, 0, 0, 255]))
+            .save(dir.path().join(name))
+            .or_else(|_| {
+                image::RgbImage::from_pixel(90, 90, image::Rgb([220, 0, 0]))
+                    .save(dir.path().join(name))
+            })
+            .unwrap();
+        let mut runner = launch(dir.path());
+        runner.poll(Duration::from_millis(10), Duration::from_millis(300));
+
+        let image::Rgba([red, green, blue, _]) =
+            *snapshot(&mut runner).get_pixel(PAGE_WIDTH / 2, FIRST_ROW_Y as u32);
+
+        assert!(
+            red > 180 && green < 60 && blue < 60,
+            "{name}: {red} {green} {blue}"
+        );
+    }
+}

@@ -1,13 +1,16 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use crate::{
     Folder,
-    export::{ExportError, ZineRenderer, page_png},
+    export::{ExportError, ZineRenderer, page_image},
 };
 
-/// Writes the pages into `out_dir` as PNG files, numbered from `000-` in page order.
+/// Writes the pages into `out_dir` as image files, numbered from `000-` in page order.
 ///
-/// A PNG page is copied as it is. A `.zine` page is drawn by `render_zine`.
+/// An image page is copied as it is. A `.zine` page is drawn by `render_zine` and saved as PNG.
 ///
 /// # Errors
 ///
@@ -18,9 +21,16 @@ pub fn export_numbered(
     render_zine: ZineRenderer,
 ) -> Result<(), ExportError> {
     for (index, page) in folder.pages().iter().enumerate() {
-        let stem = Path::new(page.file_name()).with_extension("png");
-        let numbered = format!("{index:03}-{}", stem.display());
-        fs::write(out_dir.join(numbered), page_png(folder, page, render_zine)?)?;
+        let name = if page.is_zine() {
+            Path::new(page.file_name()).with_extension("png")
+        } else {
+            PathBuf::from(page.file_name())
+        };
+        let numbered = format!("{index:03}-{}", name.display());
+        fs::write(
+            out_dir.join(numbered),
+            page_image(folder, page, render_zine)?,
+        )?;
     }
     Ok(())
 }

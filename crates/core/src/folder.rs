@@ -6,14 +6,14 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 const ORDER_FILE: &str = "sss-fold.json";
-const PNG_EXTENSION: &str = "png";
+const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "bmp", "gif", "webp"];
 const ZINE_EXTENSION: &str = "zine";
 
 /// The identity of a page, which stays the same while the folder is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PageId(u64);
 
-/// One page of the imposition, backed by one PNG file or one `.zine` file.
+/// One page of the imposition, backed by one image file or one `.zine` file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     id: PageId,
@@ -42,7 +42,9 @@ struct Order {
     pages: Vec<String>,
 }
 
-/// A folder of page files (PNG and `.zine`), kept in page order.
+/// A folder of page files, kept in page order.
+///
+/// A page file is an image (PNG, JPEG, BMP, GIF or WebP) or a `.zine` file.
 ///
 /// The files are never renamed. The order is saved in `sss-fold.json` in the folder.
 #[derive(Debug)]
@@ -122,7 +124,7 @@ impl Folder {
 
     /// Copies page files into the folder as pages at the gap before the page at index `gap`.
     ///
-    /// A gap past the last page means the end. Files that are neither PNG nor `.zine` are
+    /// A gap past the last page means the end. Files that are neither images nor `.zine` are
     /// skipped. A file whose name is taken is copied under a numbered name such as `name-2.png`.
     ///
     /// # Errors
@@ -209,7 +211,10 @@ fn page_file_names(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 fn is_page_file(name: &str) -> bool {
-    has_extension(name, PNG_EXTENSION) || has_extension(name, ZINE_EXTENSION)
+    IMAGE_EXTENSIONS
+        .iter()
+        .any(|extension| has_extension(name, extension))
+        || has_extension(name, ZINE_EXTENSION)
 }
 
 fn has_extension(name: &str, extension: &str) -> bool {
