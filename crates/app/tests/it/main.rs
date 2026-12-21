@@ -1,15 +1,17 @@
 //! Headless tests of the app window.
 
 use std::{
+    cell::Cell,
     fs::{self, File},
     io::{Cursor, Write},
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
 use std::time::Duration;
 
 use freya_testing::prelude::*;
-use sss_fold::{Dialogs, ZineDrawer};
+use sss_fold::{AppExit, Dialogs, ZineDrawer};
 use sss_fold_core::Folder;
 use sss_zine_document::{RgbColor, Sheet, SheetSize};
 use tempfile::TempDir;
@@ -87,8 +89,24 @@ fn launch_drawing_with(
     dialogs: Dialogs,
     drawer: ZineDrawer,
 ) -> TestingRunner {
+    launch_exiting_with(initial_dir, dialogs, drawer, AppExit::new(|| {}))
+}
+
+fn launch_exiting_with(
+    initial_dir: Option<PathBuf>,
+    dialogs: Dialogs,
+    drawer: ZineDrawer,
+    exit: AppExit,
+) -> TestingRunner {
     let (mut runner, ()) = TestingRunner::new(
-        move || sss_fold::app(initial_dir.clone(), dialogs.clone(), drawer.clone()),
+        move || {
+            sss_fold::app(
+                initial_dir.clone(),
+                dialogs.clone(),
+                drawer.clone(),
+                exit.clone(),
+            )
+        },
         (800., 600.).into(),
         |_| {},
         1.,
@@ -706,4 +724,21 @@ fn pressing_ok_closes_the_about_dialog() {
     click_label(&mut runner, "OK");
 
     assert!(label_center(&runner, COPYRIGHT).is_none());
+}
+
+// 「終了」を選ぶと、アプリが終わる。
+#[test]
+fn quit_ends_the_app() {
+    let exits = Rc::new(Cell::new(0));
+    let exit = AppExit::new({
+        let exits = exits.clone();
+        move || exits.set(exits.get() + 1)
+    });
+    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let mut runner = launch_exiting_with(None, answering(None, None, None), drawer, exit);
+
+    click_label(&mut runner, FILE_MENU);
+    click_label(&mut runner, QUIT_ITEM);
+
+    assert_eq!(exits.get(), 1);
 }
