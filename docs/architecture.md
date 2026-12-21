@@ -61,3 +61,4 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 | 画面の部品 | `crates/app/src/lib.rs` |
 | 書き出しの進み具合のダイアログ | `crates/app/src/export.rs` |
 | ファイルメニューと「このアプリについて」 | `crates/app/src/menu.rs` |
+| 画面の色（暗いテーマ） | `crates/app/src/theme.rs` |
