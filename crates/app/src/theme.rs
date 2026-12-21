@@ -36,6 +36,10 @@ pub(crate) fn app_theme() -> Theme {
     theme
 }
 
+pub(crate) fn colors() -> ColorsSheet {
+    get_theme_or_default().read().colors.clone()
+}
+
 fn change<T: Clone + 'static>(theme: &mut Theme, key: &'static str, change: impl FnOnce(T) -> T) {
     let preference = theme
         .get::<T>(key)

@@ -19,7 +19,7 @@ pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
 use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
-use theme::{WINDOW, app_theme};
+use theme::{WINDOW, app_theme, colors};
 pub use zine_drawer::ZineDrawer;
 
 const CELL_WIDTH: f32 = 180.;
@@ -310,7 +310,7 @@ fn drop_hint() -> impl IntoElement {
             label()
                 .text(DROP_HINT)
                 .font_size(16.)
-                .color((110, 110, 110)),
+                .color(colors().text_secondary),
         )
 }
 
