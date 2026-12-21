@@ -1,6 +1,10 @@
-use std::{fs, path::Path};
+use std::{fs, io::Cursor, path::Path};
 
-use printpdf::{Op, PdfDocument, PdfPage, PdfSaveOptions, Pt, RawImage, XObjectTransform};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, metadata::Orientation};
+use printpdf::{
+    Op, PdfDocument, PdfPage, PdfSaveOptions, Pt, RawImage, RawImageData, RawImageFormat,
+    XObjectTransform,
+};
 
 use crate::{
     Folder, Page,
@@ -33,8 +37,9 @@ impl PdfExport {
 
     /// Adds a page of the folder as the next page of the PDF.
     ///
-    /// The PDF page has the size of the image at 300 dpi. The image keeps every pixel. A `.zine`
-    /// page is drawn by `render_zine`.
+    /// The PDF page has the size of the image at 300 dpi. The image keeps every pixel. It is
+    /// turned and flipped as the orientation in its EXIF data says. A `.zine` page is drawn by
+    /// `render_zine`.
     ///
     /// # Errors
     ///
@@ -46,11 +51,9 @@ impl PdfExport {
         render_zine: ZineRenderer,
     ) -> Result<(), ExportError> {
         let bytes = page_image(folder, page, render_zine)?;
-        let image = RawImage::decode_from_bytes(&bytes, &mut Vec::new()).map_err(|message| {
-            ExportError::Image {
-                file_name: page.file_name().to_string(),
-                message,
-            }
+        let image = upright_image(&bytes).map_err(|message| ExportError::Image {
+            file_name: page.file_name().to_string(),
+            message,
         })?;
         let width = Pt(image.width as f32 * POINTS_PER_INCH / DPI);
         let height = Pt(image.height as f32 * POINTS_PER_INCH / DPI);
@@ -104,4 +107,39 @@ pub fn export_pdf(
         pdf.add_page(folder, page, render_zine)?;
     }
     pdf.save(out)
+}
+
+fn upright_image(bytes: &[u8]) -> Result<RawImage, String> {
+    let orientation = exif_orientation(bytes).map_err(|error| error.to_string())?;
+    if orientation == Orientation::NoTransforms {
+        return RawImage::decode_from_bytes(bytes, &mut Vec::new());
+    }
+    let mut image = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
+    image.apply_orientation(orientation);
+    raw_image(image)
+}
+
+fn raw_image(image: DynamicImage) -> Result<RawImage, String> {
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    let (data_format, pixels) = match image {
+        DynamicImage::ImageLuma16(buffer) => (RawImageFormat::R16, buffer.into_raw()),
+        DynamicImage::ImageLumaA16(buffer) => (RawImageFormat::RG16, buffer.into_raw()),
+        DynamicImage::ImageRgb16(buffer) => (RawImageFormat::RGB16, buffer.into_raw()),
+        DynamicImage::ImageRgba16(buffer) => (RawImageFormat::RGBA16, buffer.into_raw()),
+        other => return RawImage::from_dynamic_image(other),
+    };
+    Ok(RawImage {
+        pixels: RawImageData::U16(pixels),
+        width,
+        height,
+        data_format,
+        tag: Vec::new(),
+    })
+}
+
+fn exif_orientation(bytes: &[u8]) -> Result<Orientation, ImageError> {
+    ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()?
+        .into_decoder()?
+        .orientation()
 }
