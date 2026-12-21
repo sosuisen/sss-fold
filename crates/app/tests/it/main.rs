@@ -11,6 +11,7 @@ use std::time::Duration;
 use freya_testing::prelude::*;
 use sss_fold::{Dialogs, ZineDrawer};
 use sss_fold_core::Folder;
+use sss_zine_document::{RgbColor, Sheet, SheetSize};
 use tempfile::TempDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -78,6 +79,14 @@ const DRAWN_ZINE: &[u8] = b"png bytes drawn from a zine";
 
 fn launch_with(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> TestingRunner {
     let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    launch_drawing_with(initial_dir, dialogs, drawer)
+}
+
+fn launch_drawing_with(
+    initial_dir: Option<PathBuf>,
+    dialogs: Dialogs,
+    drawer: ZineDrawer,
+) -> TestingRunner {
     let (mut runner, ()) = TestingRunner::new(
         move || sss_fold::app(initial_dir.clone(), dialogs.clone(), drawer.clone()),
         (800., 600.).into(),
@@ -164,6 +173,54 @@ fn the_numbered_export_button_writes_a_zine_page_as_a_drawn_png() {
         fs::read(out.path().join("000-sample.png")).unwrap(),
         DRAWN_ZINE
     );
+}
+
+fn export_numbered_with_sss_zine(dir: &Path, out: &Path) {
+    let dialogs = answering(None, None, Some(out.to_path_buf()));
+    let mut runner = launch_drawing_with(Some(dir.to_path_buf()), dialogs, ZineDrawer::sss_zine());
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+}
+
+// sss-zineの描き手では、.zineのページは、台紙と同じ大きさで台紙の背景色のPNGとして書き出される。
+#[test]
+fn the_sss_zine_drawer_exports_a_zine_page_as_a_png_of_the_sheet() {
+    let dir = TempDir::new().unwrap();
+    let sheet = Sheet::new(
+        SheetSize::new(40, 30).unwrap(),
+        Vec::new(),
+        RgbColor::new(10, 120, 230),
+        None,
+    );
+    fs::write(
+        dir.path().join("sample.zine"),
+        sss_zine_document::write_zine(&sheet, None),
+    )
+    .unwrap();
+    let out = TempDir::new().unwrap();
+
+    export_numbered_with_sss_zine(dir.path(), out.path());
+
+    let picture = image::open(out.path().join("000-sample.png"))
+        .unwrap()
+        .to_rgba8();
+    assert_eq!(picture.dimensions(), (40, 30));
+    assert_eq!(*picture.get_pixel(20, 15), image::Rgba([10, 120, 230, 255]));
+}
+
+// sss-zineの描き手では、sss-zineが読めない.zineのページは書き出されない。
+#[test]
+fn the_sss_zine_drawer_does_not_export_a_zine_page_that_sss_zine_cannot_read() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+
+    export_numbered_with_sss_zine(dir.path(), out.path());
+
+    assert!(!out.path().join("000-sample.png").exists());
 }
 
 // フォルダーに増えたPNGは、何もしなくても末尾のページになる。
