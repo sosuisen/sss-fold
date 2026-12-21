@@ -203,3 +203,24 @@ fn moving_a_page_into_the_gap_at_its_own_left_keeps_the_order() {
         ["sample-a.png", "sample-b.png", "sample-c.png"]
     );
 }
+
+// JPEG（.jpgと.jpeg）、BMP、GIF、WebPも、ページになる。拡張子の大文字と小文字は区別されない。
+#[test]
+fn opening_a_folder_lists_its_jpeg_bmp_gif_and_webp_files_as_pages() {
+    let names = [
+        "sample-a.jpg",
+        "sample-b.jpeg",
+        "sample-c.JPG",
+        "sample-d.bmp",
+        "sample-e.gif",
+        "sample-f.webp",
+    ];
+    let dir = TempDir::new().unwrap();
+    for name in names {
+        fs::write(dir.path().join(name), "").unwrap();
+    }
+
+    let folder = Folder::open(dir.path()).unwrap();
+
+    assert_eq!(page_names(&folder), names);
+}

@@ -2,20 +2,19 @@
 
 [日本語](README.ja.md)
 
-sss-fold is a simple tool that puts pages in order to make one booklet.
+sss-fold is a simple tool that puts pages in order to make one book.
 
-- You open a folder. Its PNG files and `.zine` files become pages.
+- You open a folder of images and `.zine` files. Each file becomes one page.
 - You drag the pages to put them in order.
-- You can export the pages as one PDF file, or as numbered PNG images.
+- You can export the pages as one PDF file, or as numbered images.
 
 A `.zine` file is a page made with [sss-zine](https://github.com/sosuisen/sss-zine).
-sss-zine makes one page. sss-fold puts the pages together.
 
-It saves the page order in `sss-fold.json` in the opened folder.
+The page order is saved automatically in `sss-fold.json` in the opened folder.
 
 ## What sss-fold does not do
 
-- It does not make or edit pages. It does not draw on images or crop them.
+- It does not make or edit pages.
 
 ## Platforms
 

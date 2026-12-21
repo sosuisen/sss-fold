@@ -52,3 +52,22 @@ fn exporting_numbered_copies_the_images_with_number_prefixes_in_page_order() {
         ]
     );
 }
+
+// 連番で書き出すと、PNG以外の画像のページは、拡張子を変えずにそのままコピーされる。
+#[test]
+fn exporting_numbered_copies_a_page_that_is_not_a_png_as_it_is_with_its_extension() {
+    let dir = TempDir::new().unwrap();
+    image::RgbImage::new(2, 3)
+        .save(dir.path().join("sample.jpg"))
+        .unwrap();
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+
+    export_numbered(&folder, out.path(), &no_zine).unwrap();
+
+    assert_eq!(file_names(out.path()), ["000-sample.jpg"]);
+    assert_eq!(
+        fs::read(out.path().join("000-sample.jpg")).unwrap(),
+        fs::read(dir.path().join("sample.jpg")).unwrap()
+    );
+}

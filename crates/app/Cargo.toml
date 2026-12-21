@@ -19,6 +19,6 @@ sss-zine-render = { git = "https://github.com/sosuisen/sss-zine", rev = "fffa596
 freya-testing = "0.5.4"
 # The tests make real `.zine` files with it. Keep `rev` the same as that of `sss-zine-render`.
 sss-zine-document = { git = "https://github.com/sosuisen/sss-zine", rev = "fffa596d903e2fbbbd2af1267ac3dc7b0b885595" }
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
 tempfile = "3.27.0"
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

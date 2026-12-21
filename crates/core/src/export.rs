@@ -10,7 +10,7 @@ pub type ZineRenderer<'a> = &'a dyn Fn(&Path) -> Result<Vec<u8>, String>;
 pub enum ExportError {
     /// A page file could not be read, or the output could not be written.
     Io(io::Error),
-    /// A page file is not a PNG image that can be decoded.
+    /// A page file is not an image that can be decoded.
     Image {
         /// The file name of the page.
         file_name: String,
@@ -45,7 +45,7 @@ impl From<io::Error> for ExportError {
     }
 }
 
-pub(crate) fn page_png(
+pub(crate) fn page_image(
     folder: &Folder,
     page: &Page,
     render_zine: ZineRenderer,

@@ -92,6 +92,30 @@ fn exporting_keeps_every_pixel_of_a_large_image() {
     assert_eq!(images[0].pixels, RawImageData::U8(picture.into_raw()));
 }
 
+// JPEG、BMP、GIF、WebPのページも、画像の300dpiでの寸法のページとしてPDFに入る。
+#[test]
+fn exporting_writes_jpeg_bmp_gif_and_webp_pages_at_their_sizes() {
+    let dir = TempDir::new().unwrap();
+    image::RgbImage::new(600, 300)
+        .save(dir.path().join("sample-a.jpg"))
+        .unwrap();
+    for name in ["sample-b.bmp", "sample-c.gif", "sample-d.webp"] {
+        image::RgbaImage::new(300, 600)
+            .save(dir.path().join(name))
+            .unwrap();
+    }
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &no_zine).unwrap();
+
+    assert_eq!(
+        page_sizes_in_points(&pdf),
+        [(144., 72.), (72., 144.), (72., 144.), (72., 144.)]
+    );
+}
+
 // PDFのタイトルのプロパティは、空である。
 #[test]
 fn exporting_leaves_the_title_of_the_pdf_empty() {

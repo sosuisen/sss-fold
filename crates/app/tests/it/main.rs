@@ -448,3 +448,68 @@ fn dragging_off_the_pages_removes_the_mark() {
 
     assert!(accent_columns(&mut runner, FIRST_ROW_Y as u32 + 80).is_empty());
 }
+
+const DROP_HINT: &str = "画像や.zineファイルを含むフォルダーをここへドロップしてください";
+
+fn drop_hint_center(runner: &TestingRunner) -> Option<(f32, f32)> {
+    runner.find(|node, element| {
+        let label = Label::try_downcast(element)?;
+        (label.text == DROP_HINT).then(|| {
+            let center = node.layout().area.center();
+            (center.x, center.y)
+        })
+    })
+}
+
+// フォルダーを開いていないとき、ドロップを促す文がステージの中央に表示される。
+#[test]
+fn the_drop_hint_is_shown_at_the_center_of_the_stage_while_no_folder_is_open() {
+    let runner = launch_with(None, answering(None, None, None));
+
+    let (x, y) = drop_hint_center(&runner).unwrap();
+
+    assert!((x - 400.).abs() < 1., "x: {x}");
+    assert!((250. ..350.).contains(&y), "y: {y}");
+}
+
+// フォルダーを開くと、ドロップを促す文は表示されなくなる。空のフォルダーでも同じである。
+#[test]
+fn the_drop_hint_is_not_shown_after_a_folder_is_opened() {
+    let dir = TempDir::new().unwrap();
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    drop_files(&mut runner, 400., 300., vec![dir.path().to_path_buf()]);
+
+    assert_eq!(drop_hint_center(&runner), None);
+}
+
+// PNG、JPEG、BMP、GIF、WebPのページは、どれも画像がサムネイルとして表示される。
+#[test]
+fn image_pages_of_every_format_show_their_pictures_as_thumbnails() {
+    for name in [
+        "sample.png",
+        "sample.jpg",
+        "sample.bmp",
+        "sample.gif",
+        "sample.webp",
+    ] {
+        let dir = TempDir::new().unwrap();
+        image::RgbaImage::from_pixel(90, 90, image::Rgba([220, 0, 0, 255]))
+            .save(dir.path().join(name))
+            .or_else(|_| {
+                image::RgbImage::from_pixel(90, 90, image::Rgb([220, 0, 0]))
+                    .save(dir.path().join(name))
+            })
+            .unwrap();
+        let mut runner = launch(dir.path());
+        runner.poll(Duration::from_millis(10), Duration::from_millis(300));
+
+        let image::Rgba([red, green, blue, _]) =
+            *snapshot(&mut runner).get_pixel(PAGE_WIDTH / 2, FIRST_ROW_Y as u32);
+
+        assert!(
+            red > 180 && green < 60 && blue < 60,
+            "{name}: {red} {green} {blue}"
+        );
+    }
+}

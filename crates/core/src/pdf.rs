@@ -4,7 +4,7 @@ use printpdf::{Op, PdfDocument, PdfPage, PdfSaveOptions, Pt, RawImage, XObjectTr
 
 use crate::{
     Folder,
-    export::{ExportError, ZineRenderer, page_png},
+    export::{ExportError, ZineRenderer, page_image},
 };
 
 const DPI: f32 = 300.;
@@ -26,7 +26,7 @@ pub fn export_pdf(
     let mut document = PdfDocument::new("");
     let mut pages = Vec::new();
     for page in folder.pages() {
-        let bytes = page_png(folder, page, render_zine)?;
+        let bytes = page_image(folder, page, render_zine)?;
         let image = RawImage::decode_from_bytes(&bytes, &mut Vec::new()).map_err(|message| {
             ExportError::Image {
                 file_name: page.file_name().to_string(),

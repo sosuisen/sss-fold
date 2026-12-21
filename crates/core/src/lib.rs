@@ -1,4 +1,4 @@
-//! Page order, import and export for a folder of PNG and `.zine` pages.
+//! Page order, import and export for a folder of image and `.zine` pages.
 
 mod export;
 mod folder;
