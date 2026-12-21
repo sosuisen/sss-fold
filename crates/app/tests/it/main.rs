@@ -858,3 +858,18 @@ fn about_dialog_is_dark_and_its_characters_are_light() {
 
     assert_dark_with_light_characters(&picture, label_area(&runner, COPYRIGHT));
 }
+
+// ツールバーとステージは、暗い背景で塗られ、文字は明るい色で描かれる。
+#[test]
+fn toolbar_and_stage_are_dark_and_their_characters_are_light() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let mut runner = launch(dir.path());
+    runner.poll(Duration::from_millis(10), Duration::from_millis(100));
+
+    let picture = snapshot(&mut runner);
+
+    let status = dir.path().display().to_string();
+    assert_dark_with_light_characters(&picture, label_area(&runner, &status));
+    assert_dark_with_light_characters(&picture, label_area(&runner, "sample-a.png"));
+}
