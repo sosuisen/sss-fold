@@ -442,9 +442,9 @@ fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
     assert_eq!(*picture.get_pixel(40, FIRST_ROW_Y as u32 - 40), PLACEHOLDER);
 }
 
-// ダイアログとzineの描き手は、コピーとは等しく、別に作ったものとは等しくない。
+// ダイアログ、zineの描き手、アプリの終わらせ方は、コピーとは等しく、別に作ったものとは等しくない。
 #[test]
-fn dialogs_and_zine_drawers_equal_their_clones_and_nothing_else() {
+fn dialogs_zine_drawers_and_app_exits_equal_their_clones_and_nothing_else() {
     let dialogs = answering(None, None, None);
     let drawer = ZineDrawer::new(|_| Ok(Vec::new()));
 
@@ -452,6 +452,9 @@ fn dialogs_and_zine_drawers_equal_their_clones_and_nothing_else() {
     assert!(dialogs != answering(None, None, None));
     assert!(drawer == drawer.clone());
     assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new())));
+    let exit = AppExit::new(|| {});
+    assert!(exit == exit.clone());
+    assert!(exit != AppExit::new(|| {}));
 }
 
 // ドラッグ中にページの上から何もない所へ出ると、ドロップできる印が消える。
@@ -741,4 +744,27 @@ fn quit_ends_the_app() {
     click_label(&mut runner, QUIT_ITEM);
 
     assert_eq!(exits.get(), 1);
+}
+
+// メニューの外を押すと、ファイルメニューが閉じる。
+#[test]
+fn pressing_outside_the_file_menu_closes_it() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    click_label(&mut runner, FILE_MENU);
+
+    click_and_settle(&mut runner, 600., 400.);
+
+    assert!(label_center(&runner, ABOUT_ITEM).is_none());
+}
+
+// Escキーを押すと、ファイルメニューが閉じる。
+#[test]
+fn escape_closes_the_file_menu() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    click_label(&mut runner, FILE_MENU);
+
+    runner.press_key(Key::Named(NamedKey::Escape));
+    runner.sync_and_update();
+
+    assert!(label_center(&runner, ABOUT_ITEM).is_none());
 }
