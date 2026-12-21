@@ -805,3 +805,56 @@ fn pressing_the_url_in_about_opens_it_in_the_browser() {
 
     assert_eq!(*opened.borrow(), [APP_URL]);
 }
+
+type Area = (f32, f32, f32, f32);
+
+fn label_area(runner: &TestingRunner, text: &str) -> Area {
+    runner
+        .find(|node, element| {
+            let label = Label::try_downcast(element)?;
+            (label.text == text).then(|| {
+                let area = node.layout().area;
+                (area.min_x(), area.min_y(), area.max_x(), area.max_y())
+            })
+        })
+        .unwrap_or_else(|| panic!("no label {text}"))
+}
+
+fn rgb_at(picture: &image::RgbaImage, x: f32, y: f32) -> [u8; 3] {
+    let pixel = picture.get_pixel(x as u32, y as u32);
+    [pixel[0], pixel[1], pixel[2]]
+}
+
+fn is_dark(color: [u8; 3]) -> bool {
+    color.iter().all(|&channel| channel < 100)
+}
+
+fn lightest_in(picture: &image::RgbaImage, (left, top, right, bottom): Area) -> u8 {
+    let mut lightest = 0;
+    for y in top as u32..bottom as u32 {
+        for x in left as u32..right as u32 {
+            let pixel = picture.get_pixel(x, y);
+            lightest = lightest.max(pixel[0].min(pixel[1]).min(pixel[2]));
+        }
+    }
+    lightest
+}
+
+fn assert_dark_with_light_characters(picture: &image::RgbaImage, label: Area) {
+    let (left, top, _, bottom) = label;
+    let background = rgb_at(picture, left - 4., (top + bottom) / 2.);
+    assert!(is_dark(background), "background {background:?}");
+    let lightest = lightest_in(picture, label);
+    assert!(lightest > 200, "lightest {lightest}");
+}
+
+// 「このアプリについて」のダイアログは、暗い背景で塗られ、文字は明るい色で描かれる。
+#[test]
+fn about_dialog_is_dark_and_its_characters_are_light() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+
+    let picture = snapshot(&mut runner);
+
+    assert_dark_with_light_characters(&picture, label_area(&runner, COPYRIGHT));
+}
