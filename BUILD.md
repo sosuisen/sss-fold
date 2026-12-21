@@ -94,3 +94,41 @@ GitHub Actions runs the checks on every pull request and on every push to `main`
 It runs `cargo fmt --check`, Clippy, `cargo doc`, the tests, and `cargo cov`. It does not format the code. A file that is not formatted makes it fail.
 
 A change to only the documents does not start the CI.
+
+## Release
+
+A Git tag makes a release. The version of the app comes only from the tag. Do not change `version` in `Cargo.toml`. It stays `0.0.0` for local builds.
+
+```
+git switch main
+git pull
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The workflow `.github/workflows/release.yml` then does these steps on Windows.
+
+1. It reads the version from the tag.
+2. It runs the tests again on the tagged commit.
+3. It builds the app in release mode.
+4. It builds the installer `sss-fold-1.2.3-x64.msi`.
+5. It creates a GitHub Release for the tag and adds the installer to it.
+
+The tag must be `v<major>.<minor>.<patch>`, such as `v1.2.3`. Major and minor are at most 255. Patch is at most 65535. Windows Installer sets these limits. Any other tag makes the workflow fail.
+
+The installer puts the app in `Program Files\sss-fold` and adds a Start menu shortcut. It asks for administrator rights. A newer version replaces the older one.
+
+The installer is not signed. Windows may show a warning when you open it.
+
+### Build the installer on your PC
+
+Install [WiX Toolset v3](https://github.com/wixtoolset/wix3/releases) once. Then run these commands.
+
+```
+cargo build --release -p sss-fold
+pwsh scripts/msi.ps1 -Version 0.0.1
+```
+
+The installer is written to `target\wix`. The source of the installer is `wix/main.wxs`.
+
+A pull request that changes the workflow, `wix/`, or `scripts/msi.ps1` also builds the installer. It keeps the installer as an artifact of the run and makes no release.
