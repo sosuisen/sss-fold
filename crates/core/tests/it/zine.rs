@@ -118,10 +118,10 @@ fn exporting_numbered_writes_a_zine_page_as_the_png_drawn_by_the_renderer() {
 
     assert_eq!(
         file_names(out.path()),
-        ["000-sample-a.png", "001-sample-b.png"]
+        ["001-sample-a.png", "002-sample-b.png"]
     );
     assert_eq!(
-        fs::read(out.path().join("001-sample-b.png")).unwrap(),
+        fs::read(out.path().join("002-sample-b.png")).unwrap(),
         drawn
     );
 }

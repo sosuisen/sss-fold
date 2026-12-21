@@ -65,9 +65,9 @@ fn exporting_numbered_copies_a_page_that_is_not_a_png_as_it_is_with_its_extensio
 
     export_numbered(&folder, out.path(), &no_zine).unwrap();
 
-    assert_eq!(file_names(out.path()), ["000-sample.jpg"]);
+    assert_eq!(file_names(out.path()), ["001-sample.jpg"]);
     assert_eq!(
-        fs::read(out.path().join("000-sample.jpg")).unwrap(),
+        fs::read(out.path().join("001-sample.jpg")).unwrap(),
         fs::read(dir.path().join("sample.jpg")).unwrap()
     );
 }
