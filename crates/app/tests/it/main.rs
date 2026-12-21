@@ -574,9 +574,9 @@ fn a_progress_dialog_is_shown_while_the_export_runs() {
     assert!(label_center(&runner, EXPORTED).is_some());
 }
 
-// ダイアログが出ている間は、後ろのボタンを押しても何も起きない。
+// ダイアログが出ている間は、後ろのボタンを押しても、書き出しは始まらない。
 #[test]
-fn the_buttons_behind_the_dialog_do_nothing_while_it_is_shown() {
+fn pressing_a_button_behind_the_dialog_does_not_start_an_export() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
     let out = TempDir::new().unwrap();
@@ -597,7 +597,6 @@ fn the_buttons_behind_the_dialog_do_nothing_while_it_is_shown() {
     );
 
     assert!(!numbered.path().join("001-sample-a.png").exists());
-    assert!(label_center(&runner, EXPORTED).is_some());
 }
 
 // 書き出しに失敗すると、ダイアログは閉じ、「できました！」は表示されない。

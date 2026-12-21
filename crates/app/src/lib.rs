@@ -1,6 +1,10 @@
 //! The window of the imposition app.
 
-use std::{io, path::PathBuf, time::Duration};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use freya::prelude::*;
 
@@ -9,7 +13,9 @@ mod zine_drawer;
 
 use bytes::Bytes;
 pub use dialogs::Dialogs;
-use sss_fold_core::{Folder, Page, PageId, export_numbered, export_pdf, zine_thumbnail};
+use sss_fold_core::{
+    ExportError, Folder, Page, PageId, PdfExport, export_numbered_page, zine_thumbnail,
+};
 pub use zine_drawer::ZineDrawer;
 
 const CELL_WIDTH: f32 = 180.;
@@ -17,12 +23,58 @@ const CELL_HEIGHT: f32 = 250.;
 const BAR_WIDTH: f32 = 4.;
 const LABEL_HEIGHT: f32 = 24.;
 const ACCENT: (u8, u8, u8) = (0, 120, 215);
+const EXPORTING: &str = "書き出しています…";
+const EXPORTED: &str = "できました！";
+const EXPORT_PAUSE: Duration = Duration::from_millis(1);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Progress {
+    Idle,
+    Running { done: usize, total: usize },
+    Done,
+}
+
+enum ExportJob {
+    Pdf { pdf: Box<PdfExport>, out: PathBuf },
+    Numbered { out_dir: PathBuf },
+}
+
+impl ExportJob {
+    fn add(
+        &mut self,
+        folder: &Folder,
+        index: usize,
+        page: &Page,
+        drawer: &ZineDrawer,
+    ) -> Result<(), ExportError> {
+        let render = |path: &Path| drawer.draw(path);
+        match self {
+            Self::Pdf { pdf, .. } => pdf.add_page(folder, page, &render),
+            Self::Numbered { out_dir } => {
+                export_numbered_page(folder, out_dir, index, page, &render)
+            }
+        }
+    }
+
+    fn finish(self) -> Result<String, ExportError> {
+        match self {
+            Self::Pdf { pdf, out } => {
+                pdf.save(&out)?;
+                Ok(format!("{} を書き出しました", out.display()))
+            }
+            Self::Numbered { out_dir } => {
+                Ok(format!("{} へ連番で書き出しました", out_dir.display()))
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 struct Session {
     folder: State<Option<Folder>>,
     pages: State<Vec<Page>>,
     status: State<String>,
+    progress: State<Progress>,
 }
 
 impl Session {
@@ -55,30 +107,37 @@ impl Session {
         self.pages.set_if_modified(folder.pages().to_vec());
     }
 
-    fn export(mut self, out: PathBuf, drawer: &ZineDrawer) {
-        let guard = self.folder.peek();
-        let Some(folder) = guard.as_ref() else {
-            return;
-        };
-        match export_pdf(folder, &out, &|path| drawer.draw(path)) {
-            Ok(()) => self
-                .status
-                .set(format!("{} を書き出しました", out.display())),
-            Err(error) => self.status.set(error.to_string()),
+    async fn export(mut self, job: ExportJob, drawer: ZineDrawer) {
+        let pages = self.pages.peek().clone();
+        match self.run(job, &pages, &drawer).await {
+            Ok(message) => {
+                self.status.set(message);
+                self.progress.set(Progress::Done);
+            }
+            Err(error) => {
+                self.status.set(error.to_string());
+                self.progress.set(Progress::Idle);
+            }
         }
     }
 
-    fn export_numbered(mut self, out_dir: PathBuf, drawer: &ZineDrawer) {
-        let guard = self.folder.peek();
-        let Some(folder) = guard.as_ref() else {
-            return;
-        };
-        match export_numbered(folder, &out_dir, &|path| drawer.draw(path)) {
-            Ok(()) => self
-                .status
-                .set(format!("{} へ連番で書き出しました", out_dir.display())),
-            Err(error) => self.status.set(error.to_string()),
+    async fn run(
+        mut self,
+        mut job: ExportJob,
+        pages: &[Page],
+        drawer: &ZineDrawer,
+    ) -> Result<String, ExportError> {
+        let total = pages.len();
+        for (index, page) in pages.iter().enumerate() {
+            self.progress.set(Progress::Running { done: index, total });
+            timer(EXPORT_PAUSE).await;
+            if let Some(folder) = self.folder.peek().as_ref() {
+                job.add(folder, index, page, drawer)?;
+            }
         }
+        self.progress.set(Progress::Running { done: total, total });
+        timer(EXPORT_PAUSE).await;
+        job.finish()
     }
 }
 
@@ -91,6 +150,7 @@ pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs, drawer: ZineDrawer) -
         folder: use_state(|| None),
         pages: use_state(Vec::new),
         status: use_state(String::new),
+        progress: use_state(|| Progress::Idle),
     };
     let hover_gap = use_state(|| None::<usize>);
     let mut file_hover = use_state(|| false);
@@ -124,6 +184,51 @@ pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs, drawer: ZineDrawer) -
             hover_gap,
             file_hover,
         })
+        .child(ExportDialog {
+            progress: session.progress,
+        })
+}
+
+#[derive(PartialEq)]
+struct ExportDialog {
+    progress: State<Progress>,
+}
+
+impl Component for ExportDialog {
+    fn render(&self) -> impl IntoElement {
+        let mut progress = self.progress;
+        let shown = match *progress.read() {
+            Progress::Idle => None,
+            shown => Some(shown),
+        };
+        let mut close = move || {
+            if *progress.peek() == Progress::Done {
+                progress.set(Progress::Idle);
+            }
+        };
+
+        Popup::new()
+            .width(Size::px(280.))
+            .on_close_request(move |()| close())
+            .map(shown, |el, shown| match shown {
+                Progress::Running { done, total } => el.child(
+                    PopupContent::new().child(
+                        rect()
+                            .width(Size::fill())
+                            .spacing(12.)
+                            .child(EXPORTING)
+                            .child(ProgressBar::new(percent(done, total))),
+                    ),
+                ),
+                _ => el.child(PopupContent::new().child(EXPORTED)).child(
+                    PopupButtons::new().child(Button::new().on_press(move |_| close()).child("OK")),
+                ),
+            })
+    }
+}
+
+fn percent(done: usize, total: usize) -> f32 {
+    done as f32 * 100. / total.max(1) as f32
 }
 
 #[derive(PartialEq)]
@@ -168,8 +273,9 @@ impl Component for Toolbar {
                         let dialogs = export_dialogs.clone();
                         let drawer = export_drawer.clone();
                         spawn(async move {
-                            if let Some(file) = dialogs.save_pdf().await {
-                                session.export(file, &drawer);
+                            if let Some(out) = dialogs.save_pdf().await {
+                                let pdf = Box::new(PdfExport::new());
+                                session.export(ExportJob::Pdf { pdf, out }, drawer).await;
                             }
                         });
                     })
@@ -182,8 +288,10 @@ impl Component for Toolbar {
                         let dialogs = numbered_dialogs.clone();
                         let drawer = numbered_drawer.clone();
                         spawn(async move {
-                            if let Some(dir) = dialogs.pick_numbered_dir().await {
-                                session.export_numbered(dir, &drawer);
+                            if let Some(out_dir) = dialogs.pick_numbered_dir().await {
+                                session
+                                    .export(ExportJob::Numbered { out_dir }, drawer)
+                                    .await;
                             }
                         });
                     })
