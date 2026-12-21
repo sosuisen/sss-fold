@@ -1,58 +1,99 @@
+use std::{cell::Cell, rc::Rc};
+
 use freya::prelude::*;
 
 const FILE_MENU: &str = "ファイル";
 const ABOUT_ITEM: &str = "このアプリについて";
 const QUIT_ITEM: &str = "終了";
-pub(crate) const MENU_BAR_HEIGHT: f32 = 28.;
 const APP_URL: &str = "https://github.com/sosuisen/sss-fold/";
 const COPYRIGHT: &str = "(c) Hidekazu Kubota";
 const ICON_PNG: &[u8] = include_bytes!("../../../images/icon.png");
 const ICON_SIZE: f32 = 48.;
+
+const BAR_BACKGROUND: (u8, u8, u8) = (40, 40, 40);
+const BAR_TEXT: (u8, u8, u8) = (255, 255, 255);
+const BAR_HOVER: (u8, u8, u8) = (70, 70, 70);
 
 #[derive(PartialEq)]
 pub(crate) struct MenuBar;
 
 impl Component for MenuBar {
     fn render(&self) -> impl IntoElement {
-        let mut open = use_state(|| false);
-        let mut about = use_state(|| false);
+        let mut is_open = use_state(|| false);
+        let about = use_state(|| false);
+        let inside = use_hook(PressedInside::default);
 
         rect()
-            .horizontal()
             .width(Size::fill())
-            .height(Size::px(MENU_BAR_HEIGHT))
-            .padding((0., 4.))
-            .cross_align(Alignment::Center)
-            .background((235, 235, 235))
+            .horizontal()
+            .padding((2., 8.))
+            .background(BAR_BACKGROUND)
+            .color(BAR_TEXT)
+            .on_global_pointer_down({
+                let inside = inside.clone();
+                move |_| {
+                    if !inside.take() {
+                        is_open.set(false);
+                    }
+                }
+            })
             .child(
                 rect()
+                    .on_mouse_down({
+                        let inside = inside.clone();
+                        move |_| inside.mark()
+                    })
                     .child(
                         Button::new()
                             .flat()
-                            .on_press(move |_| open.toggle())
+                            .theme_colors(
+                                ButtonColorsThemePartial::default()
+                                    .color(BAR_TEXT)
+                                    .hover_background(BAR_HOVER),
+                            )
+                            .on_press(move |_| is_open.toggle())
                             .child(FILE_MENU),
                     )
-                    .maybe(open(), |el| {
-                        el.child(
-                            rect()
-                                .position(Position::new_absolute().top(MENU_BAR_HEIGHT - 4.))
-                                .child(
-                                    Menu::new()
-                                        .on_close(move |()| open.set(false))
-                                        .child(
-                                            MenuButton::new()
-                                                .on_press(move |_| {
-                                                    open.set(false);
-                                                    about.set(true);
-                                                })
-                                                .child(ABOUT_ITEM),
-                                        )
-                                        .child(MenuButton::new().child(QUIT_ITEM)),
-                                ),
-                        )
-                    }),
+                    .maybe_child((*is_open.read()).then(|| items(is_open, about, inside))),
             )
             .child(AboutDialog { shown: about })
+    }
+}
+
+fn items(mut is_open: State<bool>, mut about: State<bool>, inside: PressedInside) -> Rect {
+    rect().width(Size::px(0.)).height(Size::px(0.)).child(
+        rect().width(Size::window_percent(100.)).child(
+            rect().on_mouse_down(move |_| inside.mark()).child(
+                Menu::new()
+                    .on_escape(move |()| is_open.set(false))
+                    .child(
+                        MenuItem::new()
+                            .on_press(move |_| {
+                                is_open.set(false);
+                                about.set(true);
+                            })
+                            .child(ABOUT_ITEM),
+                    )
+                    .child(
+                        MenuItem::new()
+                            .on_press(move |_| is_open.set(false))
+                            .child(QUIT_ITEM),
+                    ),
+            ),
+        ),
+    )
+}
+
+#[derive(Clone, Default)]
+struct PressedInside(Rc<Cell<bool>>);
+
+impl PressedInside {
+    fn mark(&self) {
+        self.0.set(true);
+    }
+
+    fn take(&self) -> bool {
+        self.0.replace(false)
     }
 }
 
