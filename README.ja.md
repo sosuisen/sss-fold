@@ -1,4 +1,4 @@
-# sss-fold
+<h1><img src="images/icon.png" alt="" width="48" height="48" align="absmiddle"> sss-fold</h1>
 
 [English](README.md)
 
