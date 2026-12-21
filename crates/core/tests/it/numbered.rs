@@ -20,7 +20,7 @@ fn file_names(dir: &Path) -> Vec<String> {
     names
 }
 
-// 連番で書き出すと、選んだフォルダーに、ページ順の000-からの番号を付けた画像のコピーができる。
+// 連番で書き出すと、選んだフォルダーに、ページ順の001-からの番号を付けた画像のコピーができる。
 #[test]
 fn exporting_numbered_copies_the_images_with_number_prefixes_in_page_order() {
     let dir = TempDir::new().unwrap();
@@ -36,10 +36,10 @@ fn exporting_numbered_copies_the_images_with_number_prefixes_in_page_order() {
 
     assert_eq!(
         file_names(out.path()),
-        ["000-sample-c.png", "001-sample-a.png", "002-sample-b.png"]
+        ["001-sample-c.png", "002-sample-a.png", "003-sample-b.png"]
     );
     assert_eq!(
-        fs::read(out.path().join("000-sample-c.png")).unwrap(),
+        fs::read(out.path().join("001-sample-c.png")).unwrap(),
         fs::read(dir.path().join("sample-c.png")).unwrap()
     );
     assert_eq!(
