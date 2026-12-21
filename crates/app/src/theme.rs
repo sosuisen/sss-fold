@@ -13,6 +13,7 @@ const ACCENT_TEXT: Color = Color::from_rgb(110, 170, 255);
 const ERROR_TEXT: Color = Color::from_rgb(255, 140, 140);
 const DIMMED: Color = Color::from_af32rgb(0.4, 0, 0, 0);
 pub(crate) const WINDOW: Color = Color::from_rgb(60, 60, 60);
+pub(crate) const PLACEHOLDER: Color = Color::from_rgb(90, 90, 90);
 
 pub(crate) fn app_theme() -> Theme {
     let mut theme = dark_theme();

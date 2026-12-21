@@ -19,7 +19,7 @@ pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
 use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
-use theme::{WINDOW, app_theme, colors};
+use theme::{PLACEHOLDER, WINDOW, app_theme, colors};
 pub use zine_drawer::ZineDrawer;
 
 const CELL_WIDTH: f32 = 180.;
@@ -411,7 +411,7 @@ impl Component for Thumbnail {
                         .height(Size::fill()),
                 )
             })
-            .maybe(missing, |el| el.background((225, 225, 225)).child(".zine"))
+            .maybe(missing, |el| el.background(PLACEHOLDER).child(".zine"))
     }
 }
 
