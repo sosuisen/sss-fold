@@ -2,6 +2,8 @@ use std::{cell::Cell, rc::Rc};
 
 use freya::prelude::*;
 
+use crate::AppExit;
+
 const FILE_MENU: &str = "ファイル";
 const ABOUT_ITEM: &str = "このアプリについて";
 const QUIT_ITEM: &str = "終了";
@@ -15,13 +17,16 @@ const BAR_TEXT: (u8, u8, u8) = (255, 255, 255);
 const BAR_HOVER: (u8, u8, u8) = (70, 70, 70);
 
 #[derive(PartialEq)]
-pub(crate) struct MenuBar;
+pub(crate) struct MenuBar {
+    pub(crate) exit: AppExit,
+}
 
 impl Component for MenuBar {
     fn render(&self) -> impl IntoElement {
         let mut is_open = use_state(|| false);
         let about = use_state(|| false);
         let inside = use_hook(PressedInside::default);
+        let exit = self.exit.clone();
 
         rect()
             .width(Size::fill())
@@ -54,13 +59,20 @@ impl Component for MenuBar {
                             .on_press(move |_| is_open.toggle())
                             .child(FILE_MENU),
                     )
-                    .maybe_child((*is_open.read()).then(|| items(is_open, about, inside))),
+                    .maybe_child(
+                        (*is_open.read()).then(|| items(is_open, about, inside, exit.clone())),
+                    ),
             )
             .child(AboutDialog { shown: about })
     }
 }
 
-fn items(mut is_open: State<bool>, mut about: State<bool>, inside: PressedInside) -> Rect {
+fn items(
+    mut is_open: State<bool>,
+    mut about: State<bool>,
+    inside: PressedInside,
+    exit: AppExit,
+) -> Rect {
     rect().width(Size::px(0.)).height(Size::px(0.)).child(
         rect().width(Size::window_percent(100.)).child(
             rect().on_mouse_down(move |_| inside.mark()).child(
@@ -76,7 +88,10 @@ fn items(mut is_open: State<bool>, mut about: State<bool>, inside: PressedInside
                     )
                     .child(
                         MenuItem::new()
-                            .on_press(move |_| is_open.set(false))
+                            .on_press(move |_| {
+                                is_open.set(false);
+                                exit.exit();
+                            })
                             .child(QUIT_ITEM),
                     ),
             ),
