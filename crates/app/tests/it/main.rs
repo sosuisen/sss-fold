@@ -15,10 +15,10 @@ use sss_zine_document::{RgbColor, Sheet, SheetSize};
 use tempfile::TempDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-const FIRST_ROW_Y: f64 = 150.;
-const OPEN_BUTTON: (f64, f64) = (60., 25.);
-const EXPORT_BUTTON: (f64, f64) = (180., 25.);
-const NUMBERED_EXPORT_BUTTON: (f64, f64) = (300., 25.);
+const FIRST_ROW_Y: f64 = 178.;
+const OPEN_BUTTON: (f64, f64) = (60., 53.);
+const EXPORT_BUTTON: (f64, f64) = (180., 53.);
+const NUMBERED_EXPORT_BUTTON: (f64, f64) = (300., 53.);
 
 fn write_png(dir: &Path, name: &str) {
     image::RgbImage::new(2, 3).save(dir.join(name)).unwrap();

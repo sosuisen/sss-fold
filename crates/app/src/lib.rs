@@ -6,11 +6,13 @@ use freya::prelude::*;
 
 mod dialogs;
 mod export;
+mod menu;
 mod zine_drawer;
 
 use bytes::Bytes;
 pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
+use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
 pub use zine_drawer::ZineDrawer;
 
@@ -125,6 +127,7 @@ pub fn app(initial_dir: Option<PathBuf>, dialogs: Dialogs, drawer: ZineDrawer) -
         .color((30, 30, 30))
         .on_global_file_hover(move |_| file_hover.set_if_modified(true))
         .on_global_file_hover_cancelled(move |_| file_hover.set_if_modified(false))
+        .child(MenuBar)
         .child(Toolbar {
             session,
             dialogs,
