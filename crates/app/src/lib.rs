@@ -9,6 +9,7 @@ mod browser;
 mod dialogs;
 mod export;
 mod menu;
+mod theme;
 mod zine_drawer;
 
 pub use app_exit::AppExit;
@@ -18,6 +19,7 @@ pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
 use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
+use theme::app_theme;
 pub use zine_drawer::ZineDrawer;
 
 const CELL_WIDTH: f32 = 180.;
@@ -153,34 +155,6 @@ pub fn app(
         .child(ExportDialog {
             progress: session.progress,
         })
-}
-
-fn app_theme() -> Theme {
-    let mut theme = light_theme();
-    let square = Preference::Specific(CornerRadius::new_all(0.));
-    let container = theme
-        .get::<MenuContainerThemePreference>("menu_container")
-        .cloned()
-        .expect("the light theme has a menu container");
-    theme.set(
-        "menu_container",
-        MenuContainerThemePreference {
-            corner_radius: square.clone(),
-            ..container
-        },
-    );
-    let item = theme
-        .get::<MenuItemThemePreference>("menu_item")
-        .cloned()
-        .expect("the light theme has a menu item");
-    theme.set(
-        "menu_item",
-        MenuItemThemePreference {
-            corner_radius: square,
-            ..item
-        },
-    );
-    theme
 }
 
 #[derive(PartialEq)]
