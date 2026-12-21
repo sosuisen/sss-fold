@@ -19,7 +19,7 @@ pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
 use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
-use theme::app_theme;
+use theme::{WINDOW, app_theme};
 pub use zine_drawer::ZineDrawer;
 
 const CELL_WIDTH: f32 = 180.;
@@ -137,8 +137,8 @@ pub fn app(
     rect()
         .width(Size::fill())
         .height(Size::fill())
-        .background((245, 245, 245))
-        .color((30, 30, 30))
+        .background(WINDOW)
+        .theme_color()
         .on_global_file_hover(move |_| file_hover.set_if_modified(true))
         .on_global_file_hover_cancelled(move |_| file_hover.set_if_modified(false))
         .child(MenuBar { exit, browser })
