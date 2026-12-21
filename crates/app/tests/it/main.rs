@@ -550,7 +550,7 @@ fn pressing_ok_closes_the_done_dialog() {
     assert_eq!(label_center(&runner, EXPORTED), None);
 }
 
-// 書き出しの途中は、進み具合のダイアログが表示され、「できました！」はまだ表示されない。
+// 書き出しの途中は、済んだページ数と全体のページ数のダイアログが表示され、「できました！」はまだ表示されない。
 #[test]
 fn a_progress_dialog_is_shown_while_the_export_runs() {
     let dir = TempDir::new().unwrap();
@@ -562,15 +562,20 @@ fn a_progress_dialog_is_shown_while_the_export_runs() {
     runner.click_cursor(EXPORT_BUTTON);
 
     let mut seen_running = false;
+    let mut seen_count = false;
     for _ in 0..500 {
         runner.poll_n(Duration::from_millis(1), 1);
         if label_center(&runner, EXPORTED).is_some() {
             break;
         }
         seen_running |= label_center(&runner, EXPORTING).is_some();
+        seen_count |= ["0 / 3", "1 / 3", "2 / 3", "3 / 3"]
+            .iter()
+            .any(|count| label_center(&runner, count).is_some());
     }
 
     assert!(seen_running);
+    assert!(seen_count);
     assert!(label_center(&runner, EXPORTED).is_some());
 }
 
