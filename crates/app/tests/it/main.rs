@@ -674,3 +674,25 @@ fn the_file_menu_shows_about_and_quit() {
     assert!(label_center(&runner, ABOUT_ITEM).is_some());
     assert!(label_center(&runner, QUIT_ITEM).is_some());
 }
+
+const APP_URL: &str = "https://github.com/sosuisen/sss-fold/";
+const COPYRIGHT: &str = "(c) Hidekazu Kubota";
+
+fn open_about(runner: &mut TestingRunner) {
+    click_label(runner, FILE_MENU);
+    click_label(runner, ABOUT_ITEM);
+}
+
+// 「このアプリについて」を選ぶと、アプリの名前と今のバージョン、URL、著作権とOKボタンのダイアログが表示される。
+#[test]
+fn about_shows_the_name_version_url_and_copyright_of_the_app() {
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    open_about(&mut runner);
+
+    let title = format!("sss-fold ver.{}", env!("CARGO_PKG_VERSION"));
+    assert!(label_center(&runner, &title).is_some(), "{title}");
+    assert!(label_center(&runner, APP_URL).is_some());
+    assert!(label_center(&runner, COPYRIGHT).is_some());
+    assert!(label_center(&runner, "OK").is_some());
+}
