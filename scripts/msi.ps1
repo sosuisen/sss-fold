@@ -1,5 +1,5 @@
 # Builds the Windows installer target\wix\sss-fold-<Version>-x64.msi with WiX Toolset v3.
-# Build the app first: cargo build --release -p sss-fold
+# Build the app first. BUILD.md has the command.
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
