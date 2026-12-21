@@ -920,3 +920,27 @@ fn link_in_about_is_drawn_in_a_light_blue() {
     let lightest = lightest_in(&picture, label_area(&runner, APP_URL));
     assert!(lightest > 90, "lightest {lightest}");
 }
+
+// 「ファイル」のメニューの中は、ダイアログの背景より明るい色で塗られる。
+#[test]
+fn file_menu_is_brighter_than_the_dialog() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+    let picture = snapshot(&mut runner);
+    let (left, top, _, bottom) = label_area(&runner, COPYRIGHT);
+    let dialog = rgb_at(&picture, left - 4., (top + bottom) / 2.);
+    let mut runner = launch_with(None, answering(None, None, None));
+
+    click_label(&mut runner, FILE_MENU);
+
+    let picture = snapshot(&mut runner);
+    let (left, top, _, bottom) = label_area(&runner, ABOUT_ITEM);
+    let inside = rgb_at(&picture, left - 4., (top + bottom) / 2.);
+    assert!(
+        inside
+            .iter()
+            .zip(dialog)
+            .all(|(&menu, dialog)| menu > dialog),
+        "menu {inside:?}, dialog {dialog:?}"
+    );
+}
