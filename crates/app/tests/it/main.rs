@@ -908,3 +908,15 @@ fn drag_label_is_dark_and_its_characters_are_light() {
         .unwrap_or_else(|| panic!("no label that follows the cursor: {labels:?}"));
     assert_dark_with_light_characters(&picture, drag_label);
 }
+
+// 「このアプリについて」のURLのリンクは、暗いダイアログの上で読める、明るい青で描かれる。
+#[test]
+fn link_in_about_is_drawn_in_a_light_blue() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+
+    let picture = snapshot(&mut runner);
+
+    let lightest = lightest_in(&picture, label_area(&runner, APP_URL));
+    assert!(lightest > 90, "lightest {lightest}");
+}
