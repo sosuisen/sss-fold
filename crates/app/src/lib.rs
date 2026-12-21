@@ -106,6 +106,7 @@ pub fn app(
     drawer: ZineDrawer,
     exit: AppExit,
 ) -> impl IntoElement {
+    use_init_theme(app_theme);
     let session = Session {
         folder: use_state(|| None),
         pages: use_state(Vec::new),
@@ -148,6 +149,34 @@ pub fn app(
         .child(ExportDialog {
             progress: session.progress,
         })
+}
+
+fn app_theme() -> Theme {
+    let mut theme = light_theme();
+    let square = Preference::Specific(CornerRadius::new_all(0.));
+    let container = theme
+        .get::<MenuContainerThemePreference>("menu_container")
+        .cloned()
+        .expect("the light theme has a menu container");
+    theme.set(
+        "menu_container",
+        MenuContainerThemePreference {
+            corner_radius: square.clone(),
+            ..container
+        },
+    );
+    let item = theme
+        .get::<MenuItemThemePreference>("menu_item")
+        .cloned()
+        .expect("the light theme has a menu item");
+    theme.set(
+        "menu_item",
+        MenuItemThemePreference {
+            corner_radius: square,
+            ..item
+        },
+    );
+    theme
 }
 
 #[derive(PartialEq)]
