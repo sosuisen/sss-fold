@@ -134,7 +134,7 @@ fn the_export_button_writes_a_pdf_to_the_chosen_file() {
     assert!(fs::read(&pdf).unwrap().starts_with(b"%PDF"));
 }
 
-// 「連番でエクスポート」ボタンで選んだフォルダーに、000-からの番号を付けた画像が書き出される。
+// 「連番でエクスポート」ボタンで選んだフォルダーに、001-からの番号を付けた画像が書き出される。
 #[test]
 fn the_numbered_export_button_writes_numbered_images_to_the_chosen_folder() {
     let dir = TempDir::new().unwrap();
@@ -150,8 +150,8 @@ fn the_numbered_export_button_writes_numbered_images_to_the_chosen_folder() {
         NUMBERED_EXPORT_BUTTON.1,
     );
 
-    assert!(out.path().join("000-sample-a.png").exists());
-    assert!(out.path().join("001-sample-b.png").exists());
+    assert!(out.path().join("001-sample-a.png").exists());
+    assert!(out.path().join("002-sample-b.png").exists());
 }
 
 // 「連番でエクスポート」ボタンで、.zineのページは、描いたPNGとして書き出される。
@@ -170,7 +170,7 @@ fn the_numbered_export_button_writes_a_zine_page_as_a_drawn_png() {
     );
 
     assert_eq!(
-        fs::read(out.path().join("000-sample.png")).unwrap(),
+        fs::read(out.path().join("001-sample.png")).unwrap(),
         DRAWN_ZINE
     );
 }
@@ -204,7 +204,7 @@ fn the_sss_zine_drawer_exports_a_zine_page_as_a_png_of_the_sheet() {
 
     export_numbered_with_sss_zine(dir.path(), out.path());
 
-    let picture = image::open(out.path().join("000-sample.png"))
+    let picture = image::open(out.path().join("001-sample.png"))
         .unwrap()
         .to_rgba8();
     assert_eq!(picture.dimensions(), (40, 30));
@@ -220,7 +220,7 @@ fn the_sss_zine_drawer_does_not_export_a_zine_page_that_sss_zine_cannot_read() {
 
     export_numbered_with_sss_zine(dir.path(), out.path());
 
-    assert!(!out.path().join("000-sample.png").exists());
+    assert!(!out.path().join("001-sample.png").exists());
 }
 
 // フォルダーに増えたPNGは、何もしなくても末尾のページになる。
