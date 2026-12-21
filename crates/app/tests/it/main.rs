@@ -453,9 +453,9 @@ fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
     assert_eq!(*picture.get_pixel(40, FIRST_ROW_Y as u32 - 40), PLACEHOLDER);
 }
 
-// ダイアログ、zineの描き手、アプリの終わらせ方は、コピーとは等しく、別に作ったものとは等しくない。
+// ダイアログ、zineの描き手、アプリの終わらせ方、ブラウザーは、コピーとは等しく、別に作ったものとは等しくない。
 #[test]
-fn dialogs_zine_drawers_and_app_exits_equal_their_clones_and_nothing_else() {
+fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_else() {
     let dialogs = answering(None, None, None);
     let drawer = ZineDrawer::new(|_| Ok(Vec::new()));
 
@@ -466,6 +466,9 @@ fn dialogs_zine_drawers_and_app_exits_equal_their_clones_and_nothing_else() {
     let exit = AppExit::new(|| {});
     assert!(exit == exit.clone());
     assert!(exit != AppExit::new(|| {}));
+    let browser = Browser::new(|_| {});
+    assert!(browser == browser.clone());
+    assert!(browser != Browser::new(|_| {}));
 }
 
 // ドラッグ中にページの上から何もない所へ出ると、ドロップできる印が消える。
