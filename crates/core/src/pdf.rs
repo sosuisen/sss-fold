@@ -23,7 +23,7 @@ pub fn export_pdf(
     out: &Path,
     render_zine: ZineRenderer,
 ) -> Result<(), ExportError> {
-    let mut document = PdfDocument::new("sss-fold");
+    let mut document = PdfDocument::new("");
     let mut pages = Vec::new();
     for page in folder.pages() {
         let bytes = page_png(folder, page, render_zine)?;
