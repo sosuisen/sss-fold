@@ -1,5 +1,7 @@
 //! The imposition app.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::{env, path::PathBuf};
 
 use freya::prelude::*;
