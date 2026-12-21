@@ -107,19 +107,7 @@ fn exporting_keeps_every_pixel_of_a_large_image() {
 
     export_pdf(&folder, &pdf, &no_zine).unwrap();
 
-    let bytes = fs::read(&pdf).unwrap();
-    let document =
-        PdfDocument::parse(&bytes, &PdfParseOptions::default(), &mut Vec::new()).unwrap();
-    let images: Vec<_> = document
-        .resources
-        .xobjects
-        .map
-        .values()
-        .filter_map(|xobject| match xobject {
-            XObject::Image(image) => Some(image),
-            _ => None,
-        })
-        .collect();
+    let images = images_in(&pdf);
     assert_eq!(images.len(), 1);
     assert_eq!((images[0].width, images[0].height), (1200, 1000));
     assert_eq!(images[0].pixels, RawImageData::U8(picture.into_raw()));

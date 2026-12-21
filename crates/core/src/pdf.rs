@@ -37,8 +37,8 @@ impl PdfExport {
 
     /// Adds a page of the folder as the next page of the PDF.
     ///
-    /// The PDF page has the size of the image at 300 dpi. The image keeps every pixel. It
-    /// is turned and flipped as the orientation in its EXIF data says. A `.zine` page is drawn by
+    /// The PDF page has the size of the image at 300 dpi. The image keeps every pixel. It is
+    /// turned and flipped as the orientation in its EXIF data says. A `.zine` page is drawn by
     /// `render_zine`.
     ///
     /// # Errors
