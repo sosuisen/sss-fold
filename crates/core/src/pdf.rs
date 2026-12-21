@@ -1,5 +1,6 @@
-use std::{fs, path::Path};
+use std::{fs, io::Cursor, path::Path};
 
+use image::{ImageDecoder, ImageError, ImageReader, metadata::Orientation};
 use printpdf::{Op, PdfDocument, PdfPage, PdfSaveOptions, Pt, RawImage, XObjectTransform};
 
 use crate::{
@@ -33,8 +34,9 @@ impl PdfExport {
 
     /// Adds a page of the folder as the next page of the PDF.
     ///
-    /// The PDF page has the size of the image at 300 dpi. The image keeps every pixel. A `.zine`
-    /// page is drawn by `render_zine`.
+    /// The PDF page has the size of the image at 300 dpi. The image keeps every pixel. It
+    /// is turned and flipped as the orientation in its EXIF data says. A `.zine` page is drawn by
+    /// `render_zine`.
     ///
     /// # Errors
     ///
@@ -46,11 +48,9 @@ impl PdfExport {
         render_zine: ZineRenderer,
     ) -> Result<(), ExportError> {
         let bytes = page_image(folder, page, render_zine)?;
-        let image = RawImage::decode_from_bytes(&bytes, &mut Vec::new()).map_err(|message| {
-            ExportError::Image {
-                file_name: page.file_name().to_string(),
-                message,
-            }
+        let image = upright_image(&bytes).map_err(|message| ExportError::Image {
+            file_name: page.file_name().to_string(),
+            message,
         })?;
         let width = Pt(image.width as f32 * POINTS_PER_INCH / DPI);
         let height = Pt(image.height as f32 * POINTS_PER_INCH / DPI);
@@ -104,4 +104,21 @@ pub fn export_pdf(
         pdf.add_page(folder, page, render_zine)?;
     }
     pdf.save(out)
+}
+
+fn upright_image(bytes: &[u8]) -> Result<RawImage, String> {
+    let orientation = exif_orientation(bytes).map_err(|error| error.to_string())?;
+    if orientation == Orientation::NoTransforms {
+        return RawImage::decode_from_bytes(bytes, &mut Vec::new());
+    }
+    let mut image = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
+    image.apply_orientation(orientation);
+    RawImage::from_dynamic_image(image)
+}
+
+fn exif_orientation(bytes: &[u8]) -> Result<Orientation, ImageError> {
+    ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()?
+        .into_decoder()?
+        .orientation()
 }
