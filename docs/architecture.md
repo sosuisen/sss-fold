@@ -21,7 +21,7 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 - 連番（`000-`から）を付けるのは、「連番でエクスポート」で別のフォルダーへ書き出すコピーだけである。
 - ファイルの操作（コピー、順序の保存、書き出し）は、`core`にだけ書く。`app`は`Folder`のメソッドを呼ぶだけである。
 - ページの位置は「隙間の番号」で渡す。隙間`n`は、`n`番目のページの手前である。ページの数と同じ値は末尾を表す。
-- `core`は`.zine`を描かない。書き出しの関数は、`.zine`のパスからPNGのバイト列を作る関数（`ZineRenderer`）を引数で受け取る。画面は`ZineDrawer`として受け取り、`main.rs`が本物を渡す。
+- `core`は`.zine`を描かない。書き出しの関数は、`.zine`のパスからPNGのバイト列を作る関数（`ZineRenderer`）を引数で受け取る。画面は`ZineDrawer`として受け取り、`main.rs`が`ZineDrawer::sss_zine()`を渡す。
 - 画面のテストは、`freya-testing`でウィンドウなしに回す。結果は、フォルダーの中のファイル名で確かめる。
 
 ## 処理の流れ（ページの並べ替え）
@@ -40,7 +40,7 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 - PDF: `printpdf`で書く。1ページは1画像で、大きさは画像の300dpiでの寸法である。
 
 - sss-zine: `.zine`はzipである。サムネイルは、zipの中の`thumbnail.jpg`を`core`が直接読む。形式の正本は、sss-zineの`docs/zine-format.md`である。
-- sss-zineのPNGエクスポート: まだつながっていない。`main.rs`の`draw_zine`は、エラーを返すだけである。sss-zineに公開の関数ができたら、ここでつなぐ。
+- sss-zineのPNGエクスポート: `ZineDrawer::sss_zine()`が、`sss-zine-render`の`render_png`を倍率1で呼ぶ。`sss-zine-render`はcrates.ioにないので、`app`の`Cargo.toml`がGitHubのコミット（`rev`）で指す。Skiaを1つにするため、Freyaの版はsss-zineと同じにする。
 
 ## Freyaの性質
 
