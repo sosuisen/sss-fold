@@ -374,7 +374,7 @@ fn dropping_another_folder_on_a_page_switches_to_that_folder() {
 }
 
 const ACCENT: image::Rgba<u8> = image::Rgba([0, 120, 215, 255]);
-const PLACEHOLDER: image::Rgba<u8> = image::Rgba([225, 225, 225, 255]);
+const PLACEHOLDER: image::Rgba<u8> = image::Rgba([90, 90, 90, 255]);
 const PAGE_WIDTH: u32 = 180;
 const BAR_WIDTH: usize = 4;
 
@@ -437,7 +437,7 @@ fn dragging_over_the_right_half_of_the_first_page_marks_only_the_gap_after_it() 
     );
 }
 
-// thumbnail.jpgのない.zineのページは、灰色の枠で表示される。
+// thumbnail.jpgのない.zineのページは、暗い背景より少し明るい灰色の枠で表示される。
 #[test]
 fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
     let dir = TempDir::new().unwrap();
