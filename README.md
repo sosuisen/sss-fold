@@ -14,7 +14,7 @@ The page order is saved automatically in `sss-fold.json` in the opened folder.
 
 ## What sss-fold does not do
 
-- It does not make or edit pages. It does not draw on images or crop them.
+- It does not make or edit pages.
 
 ## Platforms
 
