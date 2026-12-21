@@ -696,3 +696,14 @@ fn about_shows_the_name_version_url_and_copyright_of_the_app() {
     assert!(label_center(&runner, COPYRIGHT).is_some());
     assert!(label_center(&runner, "OK").is_some());
 }
+
+// 「このアプリについて」のダイアログは、OKボタンで閉じる。
+#[test]
+fn pressing_ok_closes_the_about_dialog() {
+    let mut runner = launch_with(None, answering(None, None, None));
+    open_about(&mut runner);
+
+    click_label(&mut runner, "OK");
+
+    assert!(label_center(&runner, COPYRIGHT).is_none());
+}
