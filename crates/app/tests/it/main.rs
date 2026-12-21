@@ -1,7 +1,7 @@
 //! Headless tests of the app window.
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     fs::{self, File},
     io::{Cursor, Write},
     path::{Path, PathBuf},
@@ -11,7 +11,7 @@ use std::{
 use std::time::Duration;
 
 use freya_testing::prelude::*;
-use sss_fold::{AppExit, Dialogs, ZineDrawer};
+use sss_fold::{AppExit, Browser, Dialogs, ZineDrawer};
 use sss_fold_core::Folder;
 use sss_zine_document::{RgbColor, Sheet, SheetSize};
 use tempfile::TempDir;
@@ -98,6 +98,16 @@ fn launch_exiting_with(
     drawer: ZineDrawer,
     exit: AppExit,
 ) -> TestingRunner {
+    launch_with_os(initial_dir, dialogs, drawer, exit, Browser::new(|_| {}))
+}
+
+fn launch_with_os(
+    initial_dir: Option<PathBuf>,
+    dialogs: Dialogs,
+    drawer: ZineDrawer,
+    exit: AppExit,
+    browser: Browser,
+) -> TestingRunner {
     let (mut runner, ()) = TestingRunner::new(
         move || {
             sss_fold::app(
@@ -105,6 +115,7 @@ fn launch_exiting_with(
                 dialogs.clone(),
                 drawer.clone(),
                 exit.clone(),
+                browser.clone(),
             )
         },
         (800., 600.).into(),
@@ -767,4 +778,27 @@ fn escape_closes_the_file_menu() {
     runner.sync_and_update();
 
     assert!(label_center(&runner, ABOUT_ITEM).is_none());
+}
+
+// 「このアプリについて」のURLを押すと、そのURLがブラウザーで開かれる。
+#[test]
+fn pressing_the_url_in_about_opens_it_in_the_browser() {
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let browser = Browser::new({
+        let opened = opened.clone();
+        move |url| opened.borrow_mut().push(url.to_owned())
+    });
+    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let mut runner = launch_with_os(
+        None,
+        answering(None, None, None),
+        drawer,
+        AppExit::new(|| {}),
+        browser,
+    );
+    open_about(&mut runner);
+
+    click_label(&mut runner, APP_URL);
+
+    assert_eq!(*opened.borrow(), [APP_URL]);
 }
