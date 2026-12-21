@@ -1,6 +1,9 @@
 use std::{fs, path::Path};
 
-use image::{DynamicImage, ImageEncoder, codecs::png::PngEncoder};
+use image::{
+    DynamicImage, ImageEncoder,
+    codecs::{jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder},
+};
 use printpdf::{PdfDocument, PdfParseOptions, RawImage, RawImageData, XObject};
 use sss_fold_core::{ExportError, Folder, export_pdf};
 use tempfile::TempDir;
@@ -201,6 +204,56 @@ fn exporting_applies_each_exif_orientation_to_the_pixels() {
             images[0].pixels,
             RawImageData::U8(pixels.iter().flat_map(|value| [*value; 3]).collect()),
             "orientation {orientation}"
+        );
+    }
+}
+
+// JPEGとWebPのページも、EXIFの向きに従って、縦横が入れ替わる。
+#[test]
+fn exporting_turns_jpeg_and_webp_pages_by_their_exif_orientation() {
+    let dir = TempDir::new().unwrap();
+    let picture = DynamicImage::new_rgb8(600, 300);
+    let jpeg = fs::File::create(dir.path().join("sample-a.jpg")).unwrap();
+    write_oriented(&picture, JpegEncoder::new(jpeg), 6);
+    let webp = fs::File::create(dir.path().join("sample-b.webp")).unwrap();
+    write_oriented(&picture, WebPEncoder::new_lossless(webp), 6);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &no_zine).unwrap();
+
+    assert_eq!(page_sizes_in_points(&pdf), [(72., 144.), (72., 144.)]);
+}
+
+// 16ビットの画像も、EXIFの向きに従って、正しい向きでPDFに入る。
+#[test]
+fn exporting_applies_the_exif_orientation_to_16_bit_images() {
+    let rgba = DynamicImage::from(image::ImageBuffer::from_fn(3, 2, |x, y| {
+        image::Rgba([(y * 3 + x + 1) as u16 * 1000, 2000, 3000, 40000])
+    }));
+    let pictures = [
+        DynamicImage::from(rgba.to_luma16()),
+        DynamicImage::from(rgba.to_luma_alpha16()),
+        DynamicImage::from(rgba.to_rgb16()),
+        rgba,
+    ];
+    for picture in pictures {
+        let export = |picture: &DynamicImage, orientation| {
+            let dir = TempDir::new().unwrap();
+            let file = fs::File::create(dir.path().join("sample.png")).unwrap();
+            write_oriented(picture, PngEncoder::new(file), orientation);
+            let folder = Folder::open(dir.path()).unwrap();
+            let pdf = dir.path().join("pages.pdf");
+            export_pdf(&folder, &pdf, &no_zine).unwrap();
+            images_in(&pdf)
+        };
+
+        assert_eq!(
+            export(&picture, 6),
+            export(&picture.rotate90(), 1),
+            "{:?}",
+            picture.color()
         );
     }
 }
