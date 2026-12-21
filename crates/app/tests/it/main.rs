@@ -884,3 +884,27 @@ fn drop_hint_is_drawn_light_on_the_dark_stage() {
     let lightest = lightest_in(&picture, label_area(&runner, DROP_HINT));
     assert!(lightest > 150, "lightest {lightest}");
 }
+
+// ドラッグ中にカーソルに付いて動くページ名の札は、暗い背景で塗られ、文字は明るい色で描かれる。
+#[test]
+fn drag_label_is_dark_and_its_characters_are_light() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    drag_third_page_to(&mut runner, 400.);
+
+    let picture = snapshot(&mut runner);
+    let labels = runner.find_many(|node, element| {
+        let label = Label::try_downcast(element)?;
+        (label.text == "sample-c.png").then(|| {
+            let area = node.layout().area;
+            (area.min_x(), area.min_y(), area.max_x(), area.max_y())
+        })
+    });
+    let drag_label = labels
+        .iter()
+        .copied()
+        .find(|&(_, top, ..)| (top - FIRST_ROW_Y as f32).abs() < 40.)
+        .unwrap_or_else(|| panic!("no label that follows the cursor: {labels:?}"));
+    assert_dark_with_light_characters(&picture, drag_label);
+}
