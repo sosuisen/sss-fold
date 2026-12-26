@@ -4068,6 +4068,7 @@ dependencies = [
  "freya",
  "freya-testing",
  "image",
+ "lopdf",
  "rfd 0.18.0",
  "sss-fold-core",
  "sss-zine-document",

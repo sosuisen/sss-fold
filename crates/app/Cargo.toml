@@ -21,6 +21,7 @@ winresource = "0.1.34"
 
 [dev-dependencies]
 freya-testing = "0.5.4"
+lopdf = { version = "0.48.0", default-features = false }
 # The tests make real `.zine` files with it. Keep `rev` the same as that of `sss-zine-render`.
 sss-zine-document = { git = "https://github.com/sosuisen/sss-zine", rev = "b8df1a3f89732f345734ea08f5ec63923998efff" }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }

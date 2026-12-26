@@ -8,12 +8,13 @@ use std::{
     rc::Rc,
 };
 
-use std::time::Duration;
+use std::{num::NonZeroU32, time::Duration};
 
 use freya_testing::prelude::*;
+use lopdf::{Document, Object, dictionary};
 use sss_fold::{AppExit, Browser, Dialogs, ZineDrawer};
 use sss_fold_core::Folder;
-use sss_zine_document::{RgbColor, Sheet, SheetSize};
+use sss_zine_document::{Frame, ObjectId, RgbColor, Sheet, SheetSize, TextObject, WritingMode};
 use tempfile::TempDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -79,8 +80,51 @@ fn answering(
 
 const DRAWN_ZINE: &[u8] = b"png bytes drawn from a zine";
 
+fn zine_pdf() -> Vec<u8> {
+    let mut document = Document::with_version("1.5");
+    let pages_id = document.new_object_id();
+    let page = document.add_object(dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 200.into(), 100.into()],
+    });
+    let pages = dictionary! {
+        "Type" => "Pages",
+        "Count" => 1,
+        "Kids" => vec![Object::Reference(page)],
+    };
+    document.objects.insert(pages_id, pages.into());
+    let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    document.trailer.set("Root", catalog);
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+fn fake_drawer() -> ZineDrawer {
+    ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()), |_| Ok(zine_pdf()))
+}
+
+fn page_sizes(pdf: &Path) -> Vec<(f32, f32)> {
+    let document = Document::load(pdf).unwrap();
+    document
+        .page_iter()
+        .map(|page| {
+            let media_box = document
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"MediaBox")
+                .unwrap()
+                .as_array()
+                .unwrap();
+            let side = |index: usize| media_box[index].as_float().unwrap().round();
+            (side(2) - side(0), side(3) - side(1))
+        })
+        .collect()
+}
+
 fn launch_with(initial_dir: Option<PathBuf>, dialogs: Dialogs) -> TestingRunner {
-    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let drawer = fake_drawer();
     launch_drawing_with(initial_dir, dialogs, drawer)
 }
 
@@ -202,6 +246,87 @@ fn the_numbered_export_button_writes_a_zine_page_as_a_drawn_png() {
         fs::read(out.path().join("001-sample.png")).unwrap(),
         DRAWN_ZINE
     );
+}
+
+// 「エクスポート」ボタンで、.zineのページは、描き手が作ったPDFのページとして書き出される。PNGの描き手は、使われない。
+#[test]
+fn the_export_button_writes_a_zine_page_as_the_pdf_page_of_the_drawer() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let dialogs = answering(None, Some(pdf.clone()), None);
+    let drawer = ZineDrawer::new(|_| Err("no png for a pdf".to_string()), |_| Ok(zine_pdf()));
+    let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert_eq!(page_sizes(&pdf), [(200., 100.)]);
+}
+
+// sss-zineの描き手では、PDFの書き出しの.zineのページは、台紙を台紙のdpiで紙の寸法にした大きさのページになる。文字は、画像ではなく、フォントを持つ文字として入る。画像のページは、300dpiでの寸法の、1画像のページのままである。
+#[test]
+fn the_sss_zine_drawer_exports_a_zine_page_as_a_pdf_page_with_its_text() {
+    let dir = TempDir::new().unwrap();
+    image::RgbImage::new(300, 600)
+        .save(dir.path().join("sample-a.png"))
+        .unwrap();
+    let mut text = TextObject::new(
+        ObjectId::new(1),
+        Frame::whole(20, 20, 300, 100),
+        NonZeroU32::new(40).unwrap(),
+        WritingMode::HorizontalTb,
+    );
+    text.set_text("sample".to_owned());
+    let sheet = Sheet::new(
+        SheetSize::new(400, 300).unwrap(),
+        vec![sss_zine_document::Object::Text(text)],
+        RgbColor::new(10, 120, 230),
+        None,
+    );
+    fs::write(
+        dir.path().join("sample-b.zine"),
+        sss_zine_document::write_zine(&sheet, None),
+    )
+    .unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let dialogs = answering(None, Some(pdf.clone()), None);
+    let mut runner = launch_drawing_with(
+        Some(dir.path().to_path_buf()),
+        dialogs,
+        ZineDrawer::sss_zine(),
+    );
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert_eq!(page_sizes(&pdf), [(72., 144.), (200., 150.)]);
+    let document = Document::load(&pdf).unwrap();
+    let pages: Vec<_> = document.page_iter().collect();
+    assert_eq!(document.get_page_images(pages[0]).unwrap().len(), 1);
+    assert_eq!(document.get_page_images(pages[1]).unwrap().len(), 0);
+    assert!(document.get_page_fonts(pages[0]).unwrap().is_empty());
+    assert!(!document.get_page_fonts(pages[1]).unwrap().is_empty());
+    assert!(document.extract_text(&[2]).unwrap().contains("sample"));
+}
+
+// sss-zineの描き手では、PDFの書き出しでも、sss-zineが読めない.zineのページがあると、PDFは書き出されない。
+#[test]
+fn the_sss_zine_drawer_does_not_export_a_pdf_with_a_zine_page_that_sss_zine_cannot_read() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let dialogs = answering(None, Some(pdf.clone()), None);
+    let mut runner = launch_drawing_with(
+        Some(dir.path().to_path_buf()),
+        dialogs,
+        ZineDrawer::sss_zine(),
+    );
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(!pdf.exists());
 }
 
 fn export_numbered_with_sss_zine(dir: &Path, out: &Path) {
@@ -457,12 +582,12 @@ fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
 #[test]
 fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_else() {
     let dialogs = answering(None, None, None);
-    let drawer = ZineDrawer::new(|_| Ok(Vec::new()));
+    let drawer = ZineDrawer::new(|_| Ok(Vec::new()), |_| Ok(Vec::new()));
 
     assert!(dialogs == dialogs.clone());
     assert!(dialogs != answering(None, None, None));
     assert!(drawer == drawer.clone());
-    assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new())));
+    assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new()), |_| Ok(Vec::new())));
     let exit = AppExit::new(|| {});
     assert!(exit == exit.clone());
     assert!(exit != AppExit::new(|| {}));
@@ -680,7 +805,10 @@ fn a_failed_export_closes_the_dialog_without_saying_done() {
     write_zine(dir.path(), "sample.zine");
     let out = TempDir::new().unwrap();
     let dialogs = answering(None, Some(out.path().join("pages.pdf")), None);
-    let drawer = ZineDrawer::new(|_| Err("cannot draw".to_string()));
+    let drawer = ZineDrawer::new(
+        |_| Err("cannot draw a png".to_string()),
+        |_| Err("cannot draw".to_string()),
+    );
     let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
 
     click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
@@ -751,7 +879,7 @@ fn quit_ends_the_app() {
         let exits = exits.clone();
         move || exits.set(exits.get() + 1)
     });
-    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let drawer = fake_drawer();
     let mut runner = launch_exiting_with(None, answering(None, None, None), drawer, exit);
 
     click_label(&mut runner, FILE_MENU);
@@ -791,7 +919,7 @@ fn pressing_the_url_in_about_opens_it_in_the_browser() {
         let opened = opened.clone();
         move |url| opened.borrow_mut().push(url.to_owned())
     });
-    let drawer = ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()));
+    let drawer = fake_drawer();
     let mut runner = launch_with_os(
         None,
         answering(None, None, None),
