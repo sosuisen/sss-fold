@@ -19,3 +19,9 @@ linker = "rust-lld.exe"
 # `[/\\]`: the paths have backslashes on Windows.
 [alias]
 cov = 'llvm-cov --no-rustc-wrapper -p sss-fold-core -p sss-fold --ignore-filename-regex app[/\\]src[/\\]main\.rs$|[/\\]\.cargo[/\\](registry|git)[/\\] --fail-under-lines 90'
+
+# The address of the prebuilt Skia with the `pdf` feature. The build script of
+# `freya-skia-bindings` replaces `{key}` with the Skia version, the target and the features.
+# `sss-zine-render` turns on `pdf`, and the files of Freya do not have it. See BUILD.md, "sss-zine".
+[env]
+SKIA_BINARIES_URL = "https://github.com/sosuisen/skia-binaries/releases/download/0.104.0/skia-binaries-{key}.tar.gz"
