@@ -112,6 +112,87 @@ fn saved(mut document: Document, pages_id: lopdf::ObjectId) -> Vec<u8> {
     bytes
 }
 
+fn two_page_pdf() -> Vec<u8> {
+    let mut document = Document::with_version("1.5");
+    let pages_id = document.new_object_id();
+    let kids: Vec<Object> = (0..2)
+        .map(|_| {
+            let mut page = dictionary! { "Type" => "Page", "Parent" => pages_id };
+            page.extend(&page_attributes(&mut document, 200., 100.));
+            Object::Reference(document.add_object(page))
+        })
+        .collect();
+    let pages = dictionary! { "Type" => "Pages", "Count" => 2, "Kids" => kids };
+    document.objects.insert(pages_id, pages.into());
+    saved(document, pages_id)
+}
+
+fn pdf_with_a_kid_that_is_no_page() -> Vec<u8> {
+    let mut document = Document::with_version("1.5");
+    let kid = document.add_object(Object::Integer(7));
+    let pages_id = document.add_object(dictionary! {
+        "Type" => "Pages",
+        "Count" => 1,
+        "Kids" => vec![Object::Reference(kid)],
+    });
+    saved(document, pages_id)
+}
+
+fn pdf_without_its_font() -> Vec<u8> {
+    let bytes = one_page_pdf(300., 100., "second", Holder::Page);
+    let mut document = Document::load_mem(&bytes).unwrap();
+    let page = pages_of(&document)[0];
+    let font = font_reference(&document, page).unwrap();
+    document.objects.remove(&font).unwrap();
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+fn font_reference(document: &Document, page: lopdf::ObjectId) -> lopdf::Result<lopdf::ObjectId> {
+    document
+        .get_dictionary(page)?
+        .get(b"Resources")?
+        .as_dict()?
+        .get(b"Font")?
+        .as_dict()?
+        .get(b"F1")?
+        .as_reference()
+}
+
+fn nested_pdf() -> Vec<u8> {
+    let mut document = Document::with_version("1.5");
+    let root_id = document.new_object_id();
+    let middle_id = document.new_object_id();
+    let page = document.add_object(dictionary! { "Type" => "Page", "Parent" => middle_id });
+    let mut middle = dictionary! {
+        "Type" => "Pages",
+        "Parent" => root_id,
+        "Count" => 1,
+        "Kids" => vec![Object::Reference(page)],
+    };
+    middle.extend(&page_attributes(&mut document, 200., 100.));
+    document.objects.insert(middle_id, middle.into());
+    let root = dictionary! {
+        "Type" => "Pages",
+        "Count" => 1,
+        "Kids" => vec![Object::Reference(middle_id)],
+        "CropBox" => vec![10.into(), 10.into(), 150.into(), 80.into()],
+        "Rotate" => 90,
+    };
+    document.objects.insert(root_id, root.into());
+    saved(document, root_id)
+}
+
+fn count_of_type(document: &Document, name: &[u8]) -> usize {
+    document
+        .objects
+        .values()
+        .filter_map(|object| object.as_dict().ok())
+        .filter(|dict| dict.get_type().is_ok_and(|found| found == name))
+        .count()
+}
+
 fn contains(bytes: &[u8], part: &[u8]) -> bool {
     bytes.windows(part.len()).any(|window| window == part)
 }
@@ -342,6 +423,85 @@ fn exporting_a_pdf_keeps_the_size_and_fonts_that_a_zine_page_takes_from_its_pare
     }
 }
 
+// .zineのページのPDFに、行き先のない参照があっても、書き出したPDFで、その参照は、ほかのページのオブジェクトを指さない。
+#[test]
+fn exporting_a_pdf_does_not_point_a_dangling_reference_of_a_zine_page_at_another_page() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample-a.zine", None);
+    write_zine(dir.path(), "sample-b.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &|path| {
+        Ok(if path.ends_with("sample-a.zine") {
+            one_page_pdf(200., 100., "first", Holder::Page)
+        } else {
+            pdf_without_its_font()
+        })
+    })
+    .unwrap();
+
+    let document = Document::load(&pdf).unwrap();
+    let pages = pages_of(&document);
+    assert_eq!(font_names(&document, pages[0]), ["F1"]);
+    assert_eq!(font_names(&document, pages[1]), [] as [&str; 0]);
+    assert_eq!(content_of(&document, pages[1]), content("second"));
+}
+
+// 書き出したPDFには、カタログとページツリーのノードが1つずつあり、ノードのCountはページの数である。
+#[test]
+fn exporting_a_pdf_gives_one_catalog_and_one_page_tree_node_that_counts_the_pages() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_zine(dir.path(), "sample-b.zine", None);
+    write_zine(dir.path(), "sample-c.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &|_| Ok(nested_pdf())).unwrap();
+
+    let document = Document::load(&pdf).unwrap();
+    assert_eq!(count_of_type(&document, b"Catalog"), 1);
+    assert_eq!(count_of_type(&document, b"Pages"), 1);
+    assert_eq!(count_of_type(&document, b"Page"), 3);
+    let root = document.catalog().unwrap().get(b"Pages").unwrap();
+    let tree = document
+        .get_dictionary(root.as_reference().unwrap())
+        .unwrap();
+    assert_eq!(tree.get(b"Count").unwrap().as_i64().unwrap(), 3);
+    assert_eq!(tree.get(b"Kids").unwrap().as_array().unwrap().len(), 3);
+}
+
+// .zineのページのPDFが2段のページツリーを持ち、大きさとリソースが近い親に、CropBoxとRotateが遠い親に書かれていても、書き出したPDFのページは、その4つを持つ。
+#[test]
+fn exporting_a_pdf_keeps_what_a_zine_page_takes_from_two_levels_of_parents() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &|_| Ok(nested_pdf())).unwrap();
+
+    let document = Document::load(&pdf).unwrap();
+    let pages = pages_of(&document);
+    assert_eq!(page_sizes(&document), [(200., 100.)]);
+    assert_eq!(font_names(&document, pages[0]), ["F1"]);
+    let page = document.get_dictionary(pages[0]).unwrap();
+    let crop_box: Vec<f32> = page
+        .get(b"CropBox")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|side| side.as_float().unwrap())
+        .collect();
+    assert_eq!(crop_box, [10., 10., 150., 80.]);
+    assert_eq!(page.get(b"Rotate").unwrap().as_i64().unwrap(), 90);
+}
+
 // 書き出したPDFには、.zineのページのPDFが持っていたタイトルは入らない。
 #[test]
 fn exporting_a_pdf_drops_the_title_of_the_pdf_of_a_zine_page() {
@@ -358,16 +518,21 @@ fn exporting_a_pdf_drops_the_title_of_the_pdf_of_a_zine_page() {
     assert!(!contains(&fs::read(&pdf).unwrap(), ZINE_TITLE));
 }
 
-// レンダラーが返したものがPDFとして読めないとき、ページのないPDFのときは、書き出しは.zineのエラーになり、ファイル名が入る。
+// レンダラーが返したものがPDFとして読めないとき、ページがちょうど1つでないPDFのとき（ページがない、ページとして読めない、2ページある）は、書き出しは.zineのエラーになり、ファイル名が入る。
 #[test]
-fn exporting_a_pdf_fails_with_a_zine_error_when_the_renderer_gives_no_pdf_page() {
+fn exporting_a_pdf_fails_with_a_zine_error_when_the_renderer_does_not_give_one_pdf_page() {
     let dir = TempDir::new().unwrap();
     write_zine(dir.path(), "sample.zine", None);
     let folder = Folder::open(dir.path()).unwrap();
     let out = TempDir::new().unwrap();
     let pdf = out.path().join("pages.pdf");
 
-    for bytes in [png_bytes(4, 4), pdf_without_pages()] {
+    for bytes in [
+        png_bytes(4, 4),
+        pdf_without_pages(),
+        pdf_with_a_kid_that_is_no_page(),
+        two_page_pdf(),
+    ] {
         let error = export_pdf(&folder, &pdf, &|_| Ok(bytes.clone())).unwrap_err();
 
         assert!(matches!(error, ExportError::Zine { .. }), "{error:?}");

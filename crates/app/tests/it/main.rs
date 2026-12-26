@@ -310,7 +310,7 @@ fn the_sss_zine_drawer_exports_a_zine_page_as_a_pdf_page_with_its_text() {
     assert!(document.extract_text(&[2]).unwrap().contains("sample"));
 }
 
-// sss-zineの描き手では、PDFの書き出しでも、sss-zineが読めない.zineのページがあると、PDFは書き出されない。
+// sss-zineの描き手では、PDFの書き出しでも、sss-zineが読めない.zineのページがあると、PDFは書き出されず、ダイアログは閉じ、ファイル名と理由が表示される。
 #[test]
 fn the_sss_zine_drawer_does_not_export_a_pdf_with_a_zine_page_that_sss_zine_cannot_read() {
     let dir = TempDir::new().unwrap();
@@ -327,6 +327,10 @@ fn the_sss_zine_drawer_does_not_export_a_pdf_with_a_zine_page_that_sss_zine_cann
     click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
 
     assert!(!pdf.exists());
+    assert_eq!(label_center(&runner, EXPORTED), None);
+    assert_eq!(label_center(&runner, EXPORTING), None);
+    let message = "sample.zine: the file is not a zine file, or it is broken";
+    assert!(label_center(&runner, message).is_some());
 }
 
 fn export_numbered_with_sss_zine(dir: &Path, out: &Path) {
