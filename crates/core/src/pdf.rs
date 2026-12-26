@@ -1,4 +1,4 @@
-use std::{fs, io, io::Cursor, path::Path};
+use std::{collections::BTreeSet, fs, io, io::Cursor, path::Path};
 
 use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, metadata::Orientation};
 use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
@@ -44,13 +44,14 @@ impl PdfExport {
     /// An image page becomes a PDF page with the size of the image at 300 dpi. The image keeps
     /// every pixel. It is turned and flipped as the orientation in its EXIF data says.
     ///
-    /// For a `.zine` page, `render_zine` must return a PDF. Its pages go into this PDF as they
-    /// are, with their sizes, fonts and contents. Its title and dates are left out.
+    /// For a `.zine` page, `render_zine` must return a PDF with exactly one page. The page goes
+    /// into this PDF as it is, with its size, fonts and contents. The title and the dates of
+    /// that PDF are left out.
     ///
     /// # Errors
     ///
     /// Returns an error when the page file cannot be read or decoded, when `render_zine` fails,
-    /// or when what it returns is not a PDF with a page.
+    /// or when what it returns is not a PDF with exactly one page.
     pub fn add_page(
         &mut self,
         folder: &Folder,
@@ -77,25 +78,28 @@ impl PdfExport {
 
     fn add_pdf(&mut self, bytes: &[u8]) -> Result<(), String> {
         let mut document = Document::load_mem(bytes).map_err(|error| error.to_string())?;
+        let ids: BTreeSet<ObjectId> = document.objects.keys().copied().collect();
+        for object in document.objects.values_mut() {
+            clear_dangling_references(object, &ids);
+        }
         document.renumber_objects_with(self.document.max_id + 1);
         let pages: Vec<ObjectId> = document.page_iter().collect();
-        if pages.is_empty() {
-            return Err("the PDF has no page".to_string());
-        }
-        for id in &pages {
-            let inherited = document
-                .get_dictionary(*id)
-                .map(|page| inherited_attributes(&document, page))
-                .unwrap_or_default();
-            if let Ok(page) = document.get_dictionary_mut(*id) {
-                for (key, value) in inherited {
-                    page.set(key, value);
-                }
+        let [id] = pages[..] else {
+            let count = pages.len();
+            return Err(format!("the PDF must have 1 page, but it has {count}"));
+        };
+        let page = document
+            .get_dictionary(id)
+            .map_err(|error| format!("the page of the PDF cannot be read: {error}"))?;
+        let inherited = inherited_attributes(&document, page);
+        if let Ok(page) = document.get_dictionary_mut(id) {
+            for (key, value) in inherited {
+                page.set(key, value);
             }
         }
         self.document.max_id = document.max_id;
         self.document.objects.extend(document.objects);
-        self.pages.extend(pages);
+        self.pages.push(id);
         Ok(())
     }
 
@@ -130,6 +134,26 @@ impl PdfExport {
             .map_err(io::Error::other)?;
         fs::write(out, bytes)?;
         Ok(())
+    }
+}
+
+fn clear_dangling_references(object: &mut Object, ids: &BTreeSet<ObjectId>) {
+    match object {
+        Object::Reference(id) if !ids.contains(id) => *object = Object::Null,
+        Object::Array(items) => {
+            for item in items {
+                clear_dangling_references(item, ids);
+            }
+        }
+        Object::Dictionary(dictionary) => clear_in_dictionary(dictionary, ids),
+        Object::Stream(stream) => clear_in_dictionary(&mut stream.dict, ids),
+        _ => {}
+    }
+}
+
+fn clear_in_dictionary(dictionary: &mut Dictionary, ids: &BTreeSet<ObjectId>) {
+    for (_, value) in dictionary.iter_mut() {
+        clear_dangling_references(value, ids);
     }
 }
 
@@ -176,8 +200,8 @@ fn image_page(image: &RawImage) -> Vec<u8> {
 
 /// Writes the pages of a folder to a PDF, in page order.
 ///
-/// It adds every page to a [`PdfExport`] and saves it. `render_zine` must return a PDF for a
-/// `.zine` page, as [`PdfExport::add_page`] says.
+/// It adds every page to a [`PdfExport`] and saves it. `render_zine` must return a PDF with
+/// exactly one page for a `.zine` page, as [`PdfExport::add_page`] says.
 ///
 /// # Errors
 ///
