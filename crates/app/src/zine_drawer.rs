@@ -4,14 +4,16 @@ type Draw = dyn Fn(&Path) -> Result<Vec<u8>, String>;
 
 /// The functions that draw a `.zine` file for the exports: as a PNG and as a PDF.
 #[derive(Clone)]
-pub struct ZineDrawer {
-    png: Rc<Draw>,
-    pdf: Rc<Draw>,
+pub struct ZineDrawer(Rc<Draws>);
+
+struct Draws {
+    png: Box<Draw>,
+    pdf: Box<Draw>,
 }
 
 impl PartialEq for ZineDrawer {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.png, &other.png) && Rc::ptr_eq(&self.pdf, &other.pdf)
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -25,10 +27,10 @@ impl ZineDrawer {
         png: impl Fn(&Path) -> Result<Vec<u8>, String> + 'static,
         pdf: impl Fn(&Path) -> Result<Vec<u8>, String> + 'static,
     ) -> Self {
-        Self {
-            png: Rc::new(png),
-            pdf: Rc::new(pdf),
-        }
+        Self(Rc::new(Draws {
+            png: Box::new(png),
+            pdf: Box::new(pdf),
+        }))
     }
 
     /// Creates the drawer that draws with sss-zine.
@@ -51,10 +53,10 @@ impl ZineDrawer {
     }
 
     pub(crate) fn draw_png(&self, path: &Path) -> Result<Vec<u8>, String> {
-        (self.png)(path)
+        (self.0.png)(path)
     }
 
     pub(crate) fn draw_pdf(&self, path: &Path) -> Result<Vec<u8>, String> {
-        (self.pdf)(path)
+        (self.0.pdf)(path)
     }
 }
