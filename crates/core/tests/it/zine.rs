@@ -143,6 +143,12 @@ fn pdf_without_its_font() -> Vec<u8> {
     let mut document = Document::load_mem(&bytes).unwrap();
     let page = pages_of(&document)[0];
     let font = font_reference(&document, page).unwrap();
+    let content = document.get_page_contents(page)[0];
+    let lost = Object::Reference(font);
+    let page = document.get_dictionary_mut(page).unwrap();
+    page.set("Annots", vec![lost.clone()]);
+    let stream = document.objects.get_mut(&content).unwrap();
+    stream.as_stream_mut().unwrap().dict.set("Marker", lost);
     document.objects.remove(&font).unwrap();
     let mut bytes = Vec::new();
     document.save_to(&mut bytes).unwrap();
@@ -423,7 +429,7 @@ fn exporting_a_pdf_keeps_the_size_and_fonts_that_a_zine_page_takes_from_its_pare
     }
 }
 
-// .zineのページのPDFに、行き先のない参照があっても、書き出したPDFで、その参照は、ほかのページのオブジェクトを指さない。
+// .zineのページのPDFに、行き先のない参照が、ディクショナリー、配列、ストリームのディクショナリーの中にあっても、書き出したPDFで、その参照は、ほかのページのオブジェクトを指さず、nullになる。
 #[test]
 fn exporting_a_pdf_does_not_point_a_dangling_reference_of_a_zine_page_at_another_page() {
     let dir = TempDir::new().unwrap();
@@ -447,6 +453,14 @@ fn exporting_a_pdf_does_not_point_a_dangling_reference_of_a_zine_page_at_another
     assert_eq!(font_names(&document, pages[0]), ["F1"]);
     assert_eq!(font_names(&document, pages[1]), [] as [&str; 0]);
     assert_eq!(content_of(&document, pages[1]), content("second"));
+    let page = document.get_dictionary(pages[1]).unwrap();
+    assert_eq!(
+        page.get(b"Annots").unwrap().as_array().unwrap(),
+        &[Object::Null]
+    );
+    let stream = document.get_page_contents(pages[1])[0];
+    let stream = document.get_object(stream).unwrap().as_stream().unwrap();
+    assert_eq!(stream.dict.get(b"Marker").unwrap(), &Object::Null);
 }
 
 // 書き出したPDFには、カタログとページツリーのノードが1つずつあり、ノードのCountはページの数である。
