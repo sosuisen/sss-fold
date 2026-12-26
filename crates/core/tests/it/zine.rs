@@ -1,10 +1,11 @@
 use std::{
+    cell::RefCell,
     fs::{self, File},
     io::{Cursor, Write},
     path::Path,
 };
 
-use printpdf::{PdfDocument, PdfParseOptions};
+use lopdf::{Dictionary, Document, Object, Stream, dictionary};
 use sss_fold_core::{ExportError, Folder, export_numbered, export_pdf, zine_thumbnail};
 use tempfile::TempDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -34,6 +35,128 @@ fn png_bytes(width: u32, height: u32) -> Vec<u8> {
         .write_to(&mut bytes, image::ImageFormat::Png)
         .unwrap();
     bytes.into_inner()
+}
+
+const ZINE_TITLE: &[u8] = b"title of the zine page";
+
+#[derive(Clone, Copy, PartialEq)]
+enum Attributes {
+    OnThePage,
+    OnTheParent,
+    OnBoth,
+}
+
+fn content(text: &str) -> Vec<u8> {
+    format!("BT /F1 12 Tf 10 10 Td ({text}) Tj ET").into_bytes()
+}
+
+fn page_attributes(document: &mut Document, width: f32, height: f32) -> Dictionary {
+    let font = document.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+    });
+    dictionary! {
+        "MediaBox" => vec![0.into(), 0.into(), width.into(), height.into()],
+        "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+    }
+}
+
+fn one_page_pdf(width: f32, height: f32, text: &str, attributes: Attributes) -> Vec<u8> {
+    let mut document = Document::with_version("1.5");
+    let pages_id = document.new_object_id();
+    let content_id = document.add_object(Stream::new(Dictionary::new(), content(text)));
+    let mut page = dictionary! {
+        "Type" => "Page",
+        "Parent" => pages_id,
+        "Contents" => content_id,
+    };
+    let mut pages = dictionary! { "Type" => "Pages", "Count" => 1 };
+    if attributes != Attributes::OnTheParent {
+        page.extend(&page_attributes(&mut document, width, height));
+    }
+    if attributes == Attributes::OnBoth {
+        pages.extend(&dictionary! {
+            "MediaBox" => vec![0.into(), 0.into(), 9.into(), 9.into()],
+            "Resources" => Dictionary::new(),
+        });
+    }
+    if attributes == Attributes::OnTheParent {
+        pages.extend(&page_attributes(&mut document, width, height));
+    }
+    let page_id = document.add_object(page);
+    pages.set("Kids", vec![Object::Reference(page_id)]);
+    document.objects.insert(pages_id, pages.into());
+    saved(document, pages_id)
+}
+
+fn pdf_without_pages() -> Vec<u8> {
+    let mut document = Document::with_version("1.5");
+    let pages_id = document.add_object(dictionary! {
+        "Type" => "Pages",
+        "Count" => 0,
+        "Kids" => Vec::<Object>::new(),
+    });
+    saved(document, pages_id)
+}
+
+fn saved(mut document: Document, pages_id: lopdf::ObjectId) -> Vec<u8> {
+    let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    let info = document.add_object(dictionary! {
+        "Title" => Object::string_literal(ZINE_TITLE),
+    });
+    document.trailer.set("Root", catalog);
+    document.trailer.set("Info", info);
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+fn contains(bytes: &[u8], part: &[u8]) -> bool {
+    bytes.windows(part.len()).any(|window| window == part)
+}
+
+fn pages_of(document: &Document) -> Vec<lopdf::ObjectId> {
+    document.page_iter().collect()
+}
+
+fn page_sizes(document: &Document) -> Vec<(f32, f32)> {
+    pages_of(document)
+        .into_iter()
+        .map(|page| {
+            let media_box = document
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"MediaBox")
+                .unwrap()
+                .as_array()
+                .unwrap();
+            let side = |index: usize| media_box[index].as_float().unwrap().round();
+            (side(2) - side(0), side(3) - side(1))
+        })
+        .collect()
+}
+
+fn image_counts(document: &Document) -> Vec<usize> {
+    pages_of(document)
+        .into_iter()
+        .map(|page| document.get_page_images(page).unwrap().len())
+        .collect()
+}
+
+fn font_names(document: &Document, page: lopdf::ObjectId) -> Vec<String> {
+    let direct = document.get_dictionary(page).unwrap().has(b"Resources");
+    assert!(direct, "the page must hold its own resources");
+    document
+        .get_page_fonts(page)
+        .unwrap()
+        .into_keys()
+        .map(|name| String::from_utf8(name).unwrap())
+        .collect()
+}
+
+fn content_of(document: &Document, page: lopdf::ObjectId) -> Vec<u8> {
+    document.get_page_content(page)
 }
 
 fn page_names(folder: &Folder) -> Vec<&str> {
@@ -126,25 +249,151 @@ fn exporting_numbered_writes_a_zine_page_as_the_png_drawn_by_the_renderer() {
     );
 }
 
-// PDFへ書き出すと、.zineのページは、レンダラーが描いたPNGの大きさのページになる。
+// PDFへ書き出すと、.zineのページは、レンダラーが作ったPDFのページのまま入る。ページの大きさ、フォント、中身は変わらず、ページは画像にならない。画像のページは、今までどおり、1画像のページである。順序は、ページ順である。
 #[test]
-fn exporting_a_pdf_draws_a_zine_page_from_the_png_of_the_renderer() {
+fn exporting_a_pdf_puts_a_zine_page_in_as_the_pdf_page_of_the_renderer() {
+    let dir = TempDir::new().unwrap();
+    image::RgbImage::new(300, 600)
+        .save(dir.path().join("sample-a.png"))
+        .unwrap();
+    write_zine(dir.path(), "sample-b.zine", None);
+    image::RgbImage::new(600, 300)
+        .save(dir.path().join("sample-c.png"))
+        .unwrap();
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let asked = RefCell::new(Vec::new());
+
+    export_pdf(&folder, &pdf, &|path| {
+        asked.borrow_mut().push(path.to_path_buf());
+        Ok(one_page_pdf(
+            200.,
+            100.,
+            "sample text",
+            Attributes::OnThePage,
+        ))
+    })
+    .unwrap();
+
+    let document = Document::load(&pdf).unwrap();
+    let pages = pages_of(&document);
+    assert_eq!(
+        page_sizes(&document),
+        [(72., 144.), (200., 100.), (144., 72.)]
+    );
+    assert_eq!(image_counts(&document), [1, 0, 1]);
+    assert_eq!(font_names(&document, pages[1]), ["F1"]);
+    assert_eq!(content_of(&document, pages[1]), content("sample text"));
+    assert_eq!(asked.into_inner(), [dir.path().join("sample-b.zine")]);
+}
+
+// .zineのページが2つあっても、それぞれのページが自分の中身とフォントを持つ。
+#[test]
+fn exporting_a_pdf_keeps_the_contents_of_each_zine_page_apart() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample-a.zine", None);
+    write_zine(dir.path(), "sample-b.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &|path| {
+        let (width, text) = if path.ends_with("sample-a.zine") {
+            (200., "first")
+        } else {
+            (300., "second")
+        };
+        Ok(one_page_pdf(width, 100., text, Attributes::OnThePage))
+    })
+    .unwrap();
+
+    let document = Document::load(&pdf).unwrap();
+    let pages = pages_of(&document);
+    assert_eq!(page_sizes(&document), [(200., 100.), (300., 100.)]);
+    assert_eq!(content_of(&document, pages[0]), content("first"));
+    assert_eq!(content_of(&document, pages[1]), content("second"));
+    for page in pages {
+        assert_eq!(font_names(&document, page), ["F1"]);
+    }
+}
+
+// .zineのページの大きさとリソースが、PDFのページの親に書かれていても、書き出したPDFのページは、その大きさとフォントを持つ。ページ自身に書かれた値は、親の値より優先される。
+#[test]
+fn exporting_a_pdf_keeps_the_size_and_fonts_that_a_zine_page_takes_from_its_parent() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample-a.zine", None);
+    write_zine(dir.path(), "sample-b.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+
+    export_pdf(&folder, &pdf, &|path| {
+        let attributes = if path.ends_with("sample-a.zine") {
+            Attributes::OnTheParent
+        } else {
+            Attributes::OnBoth
+        };
+        Ok(one_page_pdf(200., 100., "sample text", attributes))
+    })
+    .unwrap();
+
+    let document = Document::load(&pdf).unwrap();
+    let pages = pages_of(&document);
+    assert_eq!(page_sizes(&document), [(200., 100.), (200., 100.)]);
+    for page in pages {
+        assert_eq!(font_names(&document, page), ["F1"]);
+    }
+}
+
+// 書き出したPDFには、.zineのページのPDFが持っていたタイトルは入らない。
+#[test]
+fn exporting_a_pdf_drops_the_title_of_the_pdf_of_a_zine_page() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let page = one_page_pdf(200., 100., "sample text", Attributes::OnThePage);
+    assert!(contains(&page, ZINE_TITLE));
+
+    export_pdf(&folder, &pdf, &|_| Ok(page.clone())).unwrap();
+
+    assert!(!contains(&fs::read(&pdf).unwrap(), ZINE_TITLE));
+}
+
+// レンダラーが返したものがPDFとして読めないとき、ページのないPDFのときは、書き出しは.zineのエラーになり、ファイル名が入る。
+#[test]
+fn exporting_a_pdf_fails_with_a_zine_error_when_the_renderer_gives_no_pdf_page() {
     let dir = TempDir::new().unwrap();
     write_zine(dir.path(), "sample.zine", None);
     let folder = Folder::open(dir.path()).unwrap();
     let out = TempDir::new().unwrap();
     let pdf = out.path().join("pages.pdf");
 
-    export_pdf(&folder, &pdf, &|_| Ok(png_bytes(600, 300))).unwrap();
+    for bytes in [png_bytes(4, 4), pdf_without_pages()] {
+        let error = export_pdf(&folder, &pdf, &|_| Ok(bytes.clone())).unwrap_err();
 
-    let bytes = fs::read(&pdf).unwrap();
-    let document =
-        PdfDocument::parse(&bytes, &PdfParseOptions::default(), &mut Vec::new()).unwrap();
-    let media_box = &document.pages[0].media_box;
-    assert_eq!(
-        (media_box.width.0.round(), media_box.height.0.round()),
-        (144., 72.)
-    );
+        assert!(matches!(error, ExportError::Zine { .. }), "{error:?}");
+        assert!(error.to_string().starts_with("sample.zine: "), "{error}");
+        assert!(!pdf.exists());
+    }
+}
+
+// PDFへ書き出すときも、レンダラーが.zineを描けないと、書き出しは.zineのエラーになる。
+#[test]
+fn exporting_a_pdf_fails_with_a_zine_error_when_the_renderer_fails() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine", None);
+    let folder = Folder::open(dir.path()).unwrap();
+    let out = TempDir::new().unwrap();
+
+    let error = export_pdf(&folder, &out.path().join("pages.pdf"), &|_| {
+        Err("cannot draw".to_string())
+    })
+    .unwrap_err();
+
+    assert_eq!(error.to_string(), "sample.zine: cannot draw");
 }
 
 // レンダラーが.zineを描けないと、書き出しは.zineのエラーになる。
