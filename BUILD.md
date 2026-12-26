@@ -107,7 +107,7 @@ sss-fold must use the same Freya version as sss-zine. Then the app has only one 
 
 `.cargo/config.toml` sets `SKIA_BINARIES_URL`. The build downloads Skia with `pdf` from a Release of [sosuisen/skia-binaries](https://github.com/sosuisen/skia-binaries). You do not need to do anything.
 
-The Release has the files for Windows, macOS and Linux. For Windows it also has the files for `+crt-static`. The release workflow uses the one for x64 Windows.
+The Release has the files for these targets: x64 Windows, ARM64 Windows, ARM64 macOS and x64 Linux. For the two Windows targets it also has the files for `+crt-static`. The release workflow uses the one for x64 Windows.
 
 When a new sss-zine uses a new Freya, the Skia version changes too. Then follow these steps:
 

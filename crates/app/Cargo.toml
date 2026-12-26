@@ -12,7 +12,7 @@ sss-fold-core = { path = "../core" }
 bytes = "1.12.2"
 freya = "0.5.4"
 rfd = "0.18.0"
-# Draws a `.zine` page as a PNG. It is not on crates.io.
+# Draws a `.zine` page as a PNG or as a PDF. It is not on crates.io.
 sss-zine-render = { git = "https://github.com/sosuisen/sss-zine", rev = "b8df1a3f89732f345734ea08f5ec63923998efff" }
 
 # Puts the icon into the exe file on Windows. It needs `rc.exe` of the Windows SDK.
