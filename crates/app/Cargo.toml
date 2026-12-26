@@ -12,8 +12,8 @@ sss-fold-core = { path = "../core" }
 bytes = "1.12.2"
 freya = "0.5.4"
 rfd = "0.18.0"
-# Draws a `.zine` page as a PNG. It is not on crates.io.
-sss-zine-render = { git = "https://github.com/sosuisen/sss-zine", rev = "fffa596d903e2fbbbd2af1267ac3dc7b0b885595" }
+# Draws a `.zine` page as a PNG or as a PDF. It is not on crates.io.
+sss-zine-render = { git = "https://github.com/sosuisen/sss-zine", rev = "b8df1a3f89732f345734ea08f5ec63923998efff" }
 
 # Puts the icon into the exe file on Windows. It needs `rc.exe` of the Windows SDK.
 [build-dependencies]
@@ -21,8 +21,9 @@ winresource = "0.1.34"
 
 [dev-dependencies]
 freya-testing = "0.5.4"
+lopdf = { version = "0.48.0", default-features = false }
 # The tests make real `.zine` files with it. Keep `rev` the same as that of `sss-zine-render`.
-sss-zine-document = { git = "https://github.com/sosuisen/sss-zine", rev = "fffa596d903e2fbbbd2af1267ac3dc7b0b885595" }
+sss-zine-document = { git = "https://github.com/sosuisen/sss-zine", rev = "b8df1a3f89732f345734ea08f5ec63923998efff" }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
 tempfile = "3.27.0"
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
