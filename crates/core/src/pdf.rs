@@ -1,7 +1,7 @@
 use std::{fs, io, io::Cursor, path::Path};
 
 use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, metadata::Orientation};
-use lopdf::{Document, Object, ObjectId, dictionary};
+use lopdf::{Dictionary, Document, Object, ObjectId, dictionary};
 use printpdf::{
     Op, PdfDocument, PdfPage, PdfSaveOptions, Pt, RawImage, RawImageData, RawImageFormat,
     XObjectTransform,
@@ -82,13 +82,15 @@ impl PdfExport {
         if pages.is_empty() {
             return Err("the PDF has no page".to_string());
         }
-        for page in &pages {
-            let inherited = inherited_attributes(&document, *page);
-            let page = document
-                .get_dictionary_mut(*page)
-                .map_err(|error| error.to_string())?;
-            for (key, value) in inherited {
-                page.set(key, value);
+        for id in &pages {
+            let inherited = document
+                .get_dictionary(*id)
+                .map(|page| inherited_attributes(&document, page))
+                .unwrap_or_default();
+            if let Ok(page) = document.get_dictionary_mut(*id) {
+                for (key, value) in inherited {
+                    page.set(key, value);
+                }
             }
         }
         self.document.max_id = document.max_id;
@@ -131,11 +133,8 @@ impl PdfExport {
     }
 }
 
-fn inherited_attributes(document: &Document, page: ObjectId) -> Vec<(&'static [u8], Object)> {
+fn inherited_attributes(document: &Document, page: &Dictionary) -> Vec<(&'static [u8], Object)> {
     let mut found = Vec::new();
-    let Ok(page) = document.get_dictionary(page) else {
-        return found;
-    };
     for key in INHERITED {
         let mut node = page;
         while !node.has(key) {
@@ -145,9 +144,7 @@ fn inherited_attributes(document: &Document, page: ObjectId) -> Vec<(&'static [u
                 Err(_) => break,
             }
         }
-        if let Ok(value) = node.get(key)
-            && !page.has(key)
-        {
+        if let Ok(value) = node.get(key) {
             found.push((key, value.clone()));
         }
     }
