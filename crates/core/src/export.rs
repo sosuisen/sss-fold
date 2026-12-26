@@ -2,7 +2,10 @@ use std::{error::Error, fmt, fs, io, path::Path};
 
 use crate::{Folder, Page};
 
-/// A function that draws the `.zine` file at a path and returns the picture as PNG bytes.
+/// A function that draws the `.zine` file at a path and returns the bytes of the result.
+///
+/// The PDF export takes a function that returns a PDF. The numbered export takes one that
+/// returns a PNG.
 pub type ZineRenderer<'a> = &'a dyn Fn(&Path) -> Result<Vec<u8>, String>;
 
 /// The reason an export failed.

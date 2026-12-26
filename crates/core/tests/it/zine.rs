@@ -40,10 +40,10 @@ fn png_bytes(width: u32, height: u32) -> Vec<u8> {
 const ZINE_TITLE: &[u8] = b"title of the zine page";
 
 #[derive(Clone, Copy, PartialEq)]
-enum Attributes {
-    OnThePage,
-    OnTheParent,
-    OnBoth,
+enum Holder {
+    Page,
+    Parent,
+    Both,
 }
 
 fn content(text: &str) -> Vec<u8> {
@@ -62,7 +62,7 @@ fn page_attributes(document: &mut Document, width: f32, height: f32) -> Dictiona
     }
 }
 
-fn one_page_pdf(width: f32, height: f32, text: &str, attributes: Attributes) -> Vec<u8> {
+fn one_page_pdf(width: f32, height: f32, text: &str, holder: Holder) -> Vec<u8> {
     let mut document = Document::with_version("1.5");
     let pages_id = document.new_object_id();
     let content_id = document.add_object(Stream::new(Dictionary::new(), content(text)));
@@ -72,16 +72,16 @@ fn one_page_pdf(width: f32, height: f32, text: &str, attributes: Attributes) -> 
         "Contents" => content_id,
     };
     let mut pages = dictionary! { "Type" => "Pages", "Count" => 1 };
-    if attributes != Attributes::OnTheParent {
+    if holder != Holder::Parent {
         page.extend(&page_attributes(&mut document, width, height));
     }
-    if attributes == Attributes::OnBoth {
+    if holder == Holder::Both {
         pages.extend(&dictionary! {
             "MediaBox" => vec![0.into(), 0.into(), 9.into(), 9.into()],
             "Resources" => Dictionary::new(),
         });
     }
-    if attributes == Attributes::OnTheParent {
+    if holder == Holder::Parent {
         pages.extend(&page_attributes(&mut document, width, height));
     }
     let page_id = document.add_object(page);
@@ -156,7 +156,8 @@ fn font_names(document: &Document, page: lopdf::ObjectId) -> Vec<String> {
 }
 
 fn content_of(document: &Document, page: lopdf::ObjectId) -> Vec<u8> {
-    document.get_page_content(page)
+    let joined = document.get_page_content(page);
+    joined.strip_suffix(b"\n").unwrap_or(&joined).to_vec()
 }
 
 fn page_names(folder: &Folder) -> Vec<&str> {
@@ -267,12 +268,7 @@ fn exporting_a_pdf_puts_a_zine_page_in_as_the_pdf_page_of_the_renderer() {
 
     export_pdf(&folder, &pdf, &|path| {
         asked.borrow_mut().push(path.to_path_buf());
-        Ok(one_page_pdf(
-            200.,
-            100.,
-            "sample text",
-            Attributes::OnThePage,
-        ))
+        Ok(one_page_pdf(200., 100., "sample text", Holder::Page))
     })
     .unwrap();
 
@@ -304,7 +300,7 @@ fn exporting_a_pdf_keeps_the_contents_of_each_zine_page_apart() {
         } else {
             (300., "second")
         };
-        Ok(one_page_pdf(width, 100., text, Attributes::OnThePage))
+        Ok(one_page_pdf(width, 100., text, Holder::Page))
     })
     .unwrap();
 
@@ -329,12 +325,12 @@ fn exporting_a_pdf_keeps_the_size_and_fonts_that_a_zine_page_takes_from_its_pare
     let pdf = out.path().join("pages.pdf");
 
     export_pdf(&folder, &pdf, &|path| {
-        let attributes = if path.ends_with("sample-a.zine") {
-            Attributes::OnTheParent
+        let holder = if path.ends_with("sample-a.zine") {
+            Holder::Parent
         } else {
-            Attributes::OnBoth
+            Holder::Both
         };
-        Ok(one_page_pdf(200., 100., "sample text", attributes))
+        Ok(one_page_pdf(200., 100., "sample text", holder))
     })
     .unwrap();
 
@@ -354,7 +350,7 @@ fn exporting_a_pdf_drops_the_title_of_the_pdf_of_a_zine_page() {
     let folder = Folder::open(dir.path()).unwrap();
     let out = TempDir::new().unwrap();
     let pdf = out.path().join("pages.pdf");
-    let page = one_page_pdf(200., 100., "sample text", Attributes::OnThePage);
+    let page = one_page_pdf(200., 100., "sample text", Holder::Page);
     assert!(contains(&page, ZINE_TITLE));
 
     export_pdf(&folder, &pdf, &|_| Ok(page.clone())).unwrap();
