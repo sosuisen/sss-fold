@@ -383,7 +383,8 @@ fn link_urls_of(document: &Document) -> Vec<Vec<String>> {
 
 // sss-zineの描き手では、.zineのページのテキストにあるURLは、PDFのそのページで、そのURLを開くリンクになる。画像のページには、リンクがない。
 #[test]
-fn the_sss_zine_drawer_exports_a_url_of_a_zine_page_as_a_link_on_that_page() {
+fn the_sss_zine_drawer_exports_a_url_of_a_zine_page_as_a_link_on_that_page_and_no_link_on_an_image_page()
+ {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
     write_text_zine(dir.path(), "sample-b.zine", "see http://example.com/a now");
@@ -395,21 +396,6 @@ fn the_sss_zine_drawer_exports_a_url_of_a_zine_page_as_a_link_on_that_page() {
         link_urls_of(&document),
         [no_links, vec!["http://example.com/a".to_owned()]]
     );
-}
-
-fn link_areas_of(document: &Document) -> Vec<Vec<Vec<f32>>> {
-    annotations_of(document)
-        .iter()
-        .map(|annotations| {
-            annotations
-                .iter()
-                .map(|annotation| {
-                    let area = annotation.get(b"Rect").unwrap().as_array().unwrap();
-                    area.iter().map(|edge| edge.as_float().unwrap()).collect()
-                })
-                .collect()
-        })
-        .collect()
 }
 
 // .zineのページが2つあるPDFでは、それぞれのページのURLのリンクが、そのページに付く。
@@ -434,9 +420,9 @@ fn links_of_two_zine_pages_are_each_on_their_own_page() {
     );
 }
 
-// リンクの範囲は、sss-zineがその.zineから作るPDFと同じ所にある。前にほかのページがあっても、変わらない。
+// リンクの注釈は、sss-zineがその.zineから作るPDFの注釈と、範囲もリンク先も含めて、すべて同じである。前にほかのページがあっても、変わらない。
 #[test]
-fn area_of_a_link_is_the_same_as_in_the_pdf_that_sss_zine_makes() {
+fn annotation_of_a_link_is_the_same_as_in_the_pdf_that_sss_zine_makes_even_after_another_page() {
     let dir = TempDir::new().unwrap();
     write_png(dir.path(), "sample-a.png");
     write_text_zine(dir.path(), "sample-b.zine", "see http://example.com/a now");
@@ -445,27 +431,9 @@ fn area_of_a_link_is_the_same_as_in_the_pdf_that_sss_zine_makes() {
 
     let document = export_pdf_with_sss_zine(dir.path());
 
-    let areas = link_areas_of(&document);
-    assert_eq!(areas[1], link_areas_of(&made)[0]);
-    assert_eq!(areas[1].len(), 1);
-    assert_eq!(areas[1][0].len(), 4);
-}
-
-// リンクの注釈には、行き先のない参照も、nullも残らない。
-#[test]
-fn annotation_of_a_link_has_no_null_and_no_dangling_reference() {
-    let dir = TempDir::new().unwrap();
-    write_text_zine(dir.path(), "sample.zine", "http://example.com/a");
-
-    let document = export_pdf_with_sss_zine(dir.path());
-
     let annotations = annotations_of(&document);
-    assert_eq!(annotations[0].len(), 1);
-    for (key, value) in annotations[0][0].iter() {
-        let key = String::from_utf8_lossy(key);
-        assert!(!matches!(value, Object::Null), "{key}");
-        assert!(document.dereference(value).is_ok(), "{key}");
-    }
+    assert_eq!(annotations[1].len(), 1);
+    assert_eq!(annotations[1], annotations_of(&made)[0]);
 }
 
 // sss-zineの描き手では、PDFの書き出しでも、sss-zineが読めない.zineのページがあると、PDFは書き出されず、ダイアログは閉じ、ファイル名と理由が表示される。
