@@ -21,7 +21,7 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 - 連番（`001-`から）を付けるのは、「連番でエクスポート」で別のフォルダーへ書き出すコピーだけである。
 - ファイルの操作（コピー、順序の保存、書き出し）は、`core`にだけ書く。`app`は`Folder`のメソッドを呼ぶだけである。
 - ページの位置は「隙間の番号」で渡す。隙間`n`は、`n`番目のページの手前である。ページの数と同じ値は末尾を表す。
-- `core`は`.zine`を描かない。書き出しの関数は、`.zine`のパスからPNGのバイト列を作る関数（`ZineRenderer`）を引数で受け取る。画面は`ZineDrawer`として受け取り、`main.rs`が`ZineDrawer::sss_zine()`を渡す。
+- `core`は`.zine`を描かない。書き出しの関数は、`.zine`のパスからバイト列を作る関数（`ZineRenderer`）を引数で受け取る。PDFの書き出しには、1ページのPDFを返す関数を渡す。連番の書き出しには、PNGを返す関数を渡す。画面は`ZineDrawer`として受け取り、`main.rs`が`ZineDrawer::sss_zine()`を渡す。
 - 書き出しは、1ページずつ進める（`PdfExport::add_page`、`export_numbered_page`）。画面は、1ページごとに進み具合を更新し、描画に戻る。
 - アプリを終えるのは`AppExit`、URLを開くのは`Browser`である。`main.rs`が`AppExit::platform()`と`Browser::platform()`を渡し、テストは呼ばれたことを記録するだけのものを渡す。
 - 画面のテストは、`freya-testing`でウィンドウなしに回す。結果は、フォルダーの中のファイル名で確かめる。
@@ -40,10 +40,13 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 - フォルダーの監視: 1秒ごとに`Folder::sync`でフォルダーを読み直す。OSの通知は使っていない。
 - OSのダイアログ: 開くフォルダー、PDFの保存先、連番の画像の書き出し先の選択に、`rfd`を使う。`rfd`を呼ぶのは`main.rs`だけである。画面は`Dialogs`を受け取り、テストは答えを返すだけの`Dialogs`を渡す。
 - アプリのアイコン: Windowsでは、`images/icon.ico`を、ビルドのときにexeファイルに埋め込む（`crates/app/build.rs`）。ウィンドウとタスクバーは、exeファイルからアイコンを読む。インストーラーも同じファイルを使う。
-- PDF: `printpdf`で書く。1ページは1画像で、大きさは画像の300dpiでの寸法である。
+- PDF: 1ページずつのPDFを作り、`lopdf`で1つのPDFにまとめる（`PdfExport`）。画像のページは、`printpdf`で作る。1ページは1画像で、大きさは画像の300dpiでの寸法である。`.zine`のページは、`ZineRenderer`が返したPDFのページを、そのまま入れる。そのPDFは、ちょうど1ページでなければならない。読めない、ページが1つでない、ページがディクショナリーでないときは、`ExportError::Zine`になる。
+- PDFのまとめ方: ページを足すたびに、そのPDFのオブジェクトの番号を、今までの番号の続きに振り直して取り込む。振り直す前に、行き先のない参照をnullに置き換える。`lopdf`は、行き先のない参照の番号を振り直さないので、そのままでは、前のページのオブジェクトを指すことがある。親のページツリーから受け継ぐ値（`Resources`、`MediaBox`、`CropBox`、`Rotate`）は、ページ自身に写す。保存のときに、ページツリーとカタログを1つずつ作り、そこから届かないオブジェクト（元のカタログ、ページツリー、文書の情報）を消す。そのため、元のPDFのタイトルや日付は、書き出したPDFに入らない。
 
 - sss-zine: `.zine`はzipである。サムネイルは、zipの中の`thumbnail.jpg`を`core`が直接読む。形式の正本は、sss-zineの`docs/zine-format.md`である。
-- sss-zineのPNGエクスポート: `ZineDrawer::sss_zine()`が、`sss-zine-render`の`render_png`を倍率1で呼ぶ。`sss-zine-render`はcrates.ioにないので、`app`の`Cargo.toml`がGitHubのコミット（`rev`）で指す。Skiaを1つにするため、Freyaの版はsss-zineと同じにする。
+- sss-zineの描画: `ZineDrawer`は、PNGを作る関数とPDFを作る関数を持つ。`ZineDrawer::sss_zine()`は、連番の書き出しでは`sss-zine-render`の`render_png`を倍率1で呼び、PDFの書き出しでは`render_pdf`を呼ぶ。`render_pdf`のPDFは1ページで、大きさは、台紙のピクセルを台紙のdpi（`SheetSize::dpi()`）でポイントにした値である。dpiは、規定値のA4と同じ大きさの台紙が144、はがきと同じ大きさの台紙が288、ほかが144である。文字は、フォントを埋め込んだ文字のまま、描画オブジェクトは、ベクターのまま入る。画像のオブジェクトと、文字の影のぼかしは、画像で入る。
+- `sss-zine-render`はcrates.ioにないので、`app`の`Cargo.toml`がGitHubのコミット（`rev`）で指す。Skiaを1つにするため、Freyaの版はsss-zineと同じにする。
+- Skia: `sss-zine-render`がSkiaの`pdf`の機能を使う。Freyaが配るビルド済みのSkiaには`pdf`がないので、`.cargo/config.toml`の`SKIA_BINARIES_URL`で、`sosuisen/skia-binaries`のReleaseから取る。
 
 ## Freyaの性質
 

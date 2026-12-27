@@ -32,10 +32,12 @@ impl ExportJob {
         page: &Page,
         drawer: &ZineDrawer,
     ) -> Result<(), ExportError> {
-        let render = |path: &Path| drawer.draw(path);
         match self {
-            Self::Pdf { pdf, .. } => pdf.add_page(folder, page, &render),
+            Self::Pdf { pdf, .. } => {
+                pdf.add_page(folder, page, &|path: &Path| drawer.draw_pdf(path))
+            }
             Self::Numbered { out_dir } => {
+                let render = |path: &Path| drawer.draw_png(path);
                 export_numbered_page(folder, out_dir, index, page, &render)
             }
         }

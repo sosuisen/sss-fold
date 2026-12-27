@@ -54,9 +54,9 @@
   - // 出典: crates/core/tests/it/pdf.rs、crates/core/tests/it/numbered.rs、crates/core/tests/it/zine.rs、docs/features.md
   - PDFへ書き出す
     - [x] 「エクスポート」ボタンで保存先を選ぶと、ページ順のPDFができる
-      - [x] ^ PDFの1ページは1画像で、大きさは画像の300dpiでの寸法になる
+      - [x] ^ 画像のページは1画像で、大きさは画像の300dpiでの寸法になる
         - [x] ^ 読めない画像があると、エラーが表示される
-          - [x] ^ .zineのページが、sss-zineのPNGエクスポートで描かれてPDFに入る
+          - [x] ^ .zineのページが、sss-zineのPDFエクスポートで、文字とベクターのままPDFに入る
   - 連番の画像を書き出す
     - [x] 「連番でエクスポート」ボタンでフォルダーを選ぶと、ページの画像がコピーされる
       - [x] ^ コピーの名前の先頭に、ページ順の001-からの連番が付く

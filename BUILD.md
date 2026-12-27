@@ -101,6 +101,20 @@ To use a newer sss-zine, change `rev` in both lines of `crates/app/Cargo.toml`: 
 
 sss-fold must use the same Freya version as sss-zine. Then the app has only one Skia.
 
+### Prebuilt Skia
+
+`sss-zine-render` makes PDF files with the `pdf` feature of Skia. The prebuilt Skia files of Freya do not have this feature. Without another address, the build would compile Skia from source. That takes a long time and needs more tools.
+
+`.cargo/config.toml` sets `SKIA_BINARIES_URL`. The build downloads Skia with `pdf` from a Release of [sosuisen/skia-binaries](https://github.com/sosuisen/skia-binaries). You do not need to do anything.
+
+The Release has the files for these targets: x64 Windows, ARM64 Windows, ARM64 macOS and x64 Linux. For the two Windows targets it also has the files for `+crt-static`. The release workflow uses the one for x64 Windows.
+
+When a new sss-zine uses a new Freya, the Skia version changes too. Then follow these steps:
+
+1. Build the files of the new version in `sosuisen/skia-binaries`. Its README says how, under "How to build a new version". The tag of the Release is the version of `freya-skia-safe`.
+2. Change the version in `SKIA_BINARIES_URL`. It appears once, in the path of the address.
+3. Build, and look for `DOWNLOAD AND INSTALL SUCCEEDED` in `target/debug/build/freya-skia-bindings/*/run/stdout`.
+
 ## CI
 
 GitHub Actions runs the checks on every pull request and on every push to `main`. The workflow is `.github/workflows/ci.yml`. It runs on Windows.
