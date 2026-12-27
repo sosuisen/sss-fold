@@ -1125,7 +1125,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 [[package]]
 name = "drawing-function-api"
 version = "0.0.0"
-source = "git+https://github.com/sosuisen/sss-zine?rev=b8df1a3f89732f345734ea08f5ec63923998efff#b8df1a3f89732f345734ea08f5ec63923998efff"
+source = "git+https://github.com/sosuisen/sss-zine?rev=8543826bfe32146624db536fcae02ffe99d07b29#8543826bfe32146624db536fcae02ffe99d07b29"
 dependencies = [
  "quick-xml 0.42.0",
 ]
@@ -4094,7 +4094,7 @@ dependencies = [
 [[package]]
 name = "sss-zine-document"
 version = "0.0.0"
-source = "git+https://github.com/sosuisen/sss-zine?rev=b8df1a3f89732f345734ea08f5ec63923998efff#b8df1a3f89732f345734ea08f5ec63923998efff"
+source = "git+https://github.com/sosuisen/sss-zine?rev=8543826bfe32146624db536fcae02ffe99d07b29#8543826bfe32146624db536fcae02ffe99d07b29"
 dependencies = [
  "drawing-function-api",
  "image",
@@ -4106,7 +4106,7 @@ dependencies = [
 [[package]]
 name = "sss-zine-render"
 version = "0.0.0"
-source = "git+https://github.com/sosuisen/sss-zine?rev=b8df1a3f89732f345734ea08f5ec63923998efff#b8df1a3f89732f345734ea08f5ec63923998efff"
+source = "git+https://github.com/sosuisen/sss-zine?rev=8543826bfe32146624db536fcae02ffe99d07b29#8543826bfe32146624db536fcae02ffe99d07b29"
 dependencies = [
  "freya-skia-safe",
  "icu_properties",
