@@ -44,7 +44,7 @@ sss-foldは、面付けのデスクトップアプリである。1つのフォ�
 - PDFのまとめ方: ページを足すたびに、そのPDFのオブジェクトの番号を、今までの番号の続きに振り直して取り込む。振り直す前に、行き先のない参照をnullに置き換える。`lopdf`は、行き先のない参照の番号を振り直さないので、そのままでは、前のページのオブジェクトを指すことがある。親のページツリーから受け継ぐ値（`Resources`、`MediaBox`、`CropBox`、`Rotate`）は、ページ自身に写す。保存のときに、ページツリーとカタログを1つずつ作り、そこから届かないオブジェクト（元のカタログ、ページツリー、文書の情報）を消す。そのため、元のPDFのタイトルや日付は、書き出したPDFに入らない。
 
 - sss-zine: `.zine`はzipである。サムネイルは、zipの中の`thumbnail.jpg`を`core`が直接読む。形式の正本は、sss-zineの`docs/zine-format.md`である。
-- sss-zineの描画: `ZineDrawer`は、PNGを作る関数とPDFを作る関数を持つ。`ZineDrawer::sss_zine()`は、連番の書き出しでは`sss-zine-render`の`render_png`を倍率1で呼び、PDFの書き出しでは`render_pdf`を呼ぶ。`render_pdf`のPDFは1ページで、大きさは、台紙のピクセルを台紙のdpi（`SheetSize::dpi()`）でポイントにした値である。dpiは、規定値のA4と同じ大きさの台紙が144、はがきと同じ大きさの台紙が288、ほかが144である。文字は、フォントを埋め込んだ文字のまま、描画オブジェクトは、ベクターのまま入る。画像のオブジェクトと、文字の影のぼかしは、画像で入る。
+- sss-zineの描画: `ZineDrawer`は、PNGを作る関数とPDFを作る関数を持つ。どちらの関数も、バイト列と、機械になかったフォントの名前を返す（`Drawn`）。`ZineDrawer::sss_zine()`は、連番の書き出しでは`sss-zine-render`の`render_png`を倍率1で呼び、PDFの書き出しでは`render_pdf`を呼ぶ。`render_pdf`のPDFは1ページで、大きさは、台紙のピクセルを台紙のdpi（`SheetSize::dpi()`）でポイントにした値である。dpiは、規定値のA4と同じ大きさの台紙が144、はがきと同じ大きさの台紙が288、ほかが144である。文字は、フォントを埋め込んだ文字のまま、描画オブジェクトは、ベクターのまま入る。画像のオブジェクトと、文字の影のぼかしは、画像で入る。
 - `sss-zine-render`はcrates.ioにないので、`app`の`Cargo.toml`がGitHubのコミット（`rev`）で指す。Skiaを1つにするため、Freyaの版はsss-zineと同じにする。
 - Skia: `sss-zine-render`がSkiaの`pdf`の機能を使う。Freyaが配るビルド済みのSkiaには`pdf`がないので、`.cargo/config.toml`の`SKIA_BINARIES_URL`で、`sosuisen/skia-binaries`のReleaseから取る。
 
