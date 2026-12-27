@@ -316,6 +316,126 @@ fn the_sss_zine_drawer_exports_a_zine_page_as_a_pdf_page_with_its_text() {
     assert!(document.extract_text(&[2]).unwrap().contains("sample"));
 }
 
+fn write_text_zine(dir: &Path, name: &str, text: &str) {
+    let mut object = TextObject::new(
+        ObjectId::new(1),
+        Frame::whole(20, 20, 360, 100),
+        NonZeroU32::new(16).unwrap(),
+        WritingMode::HorizontalTb,
+    );
+    object.set_text(text.to_owned());
+    let sheet = Sheet::new(
+        SheetSize::new(400, 300).unwrap(),
+        vec![sss_zine_document::Object::Text(object)],
+        RgbColor::new(10, 120, 230),
+        None,
+    );
+    fs::write(dir.join(name), sss_zine_document::write_zine(&sheet, None)).unwrap();
+}
+
+fn export_pdf_with_sss_zine(dir: &Path) -> Document {
+    let out = TempDir::new().unwrap();
+    let pdf = out.path().join("pages.pdf");
+    let dialogs = answering(None, Some(pdf.clone()), None);
+    let mut runner = launch_drawing_with(Some(dir.to_path_buf()), dialogs, ZineDrawer::sss_zine());
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+    Document::load(&pdf).unwrap()
+}
+
+fn annotations_of(document: &Document) -> Vec<Vec<&lopdf::Dictionary>> {
+    let resolved = |object| document.dereference(object).unwrap().1;
+    document
+        .page_iter()
+        .map(|page| {
+            let page = document.get_dictionary(page).unwrap();
+            let Ok(annotations) = page.get(b"Annots") else {
+                return Vec::new();
+            };
+            let annotations = resolved(annotations).as_array().unwrap();
+            annotations
+                .iter()
+                .map(|annotation| resolved(annotation).as_dict().unwrap())
+                .collect()
+        })
+        .collect()
+}
+
+fn link_urls_of(document: &Document) -> Vec<Vec<String>> {
+    annotations_of(document)
+        .iter()
+        .map(|annotations| {
+            annotations
+                .iter()
+                .map(|annotation| {
+                    assert_eq!(
+                        annotation.get(b"Subtype").unwrap().as_name().unwrap(),
+                        b"Link"
+                    );
+                    let action = annotation.get(b"A").unwrap();
+                    let action = document.dereference(action).unwrap().1.as_dict().unwrap();
+                    let url = action.get(b"URI").unwrap().as_str().unwrap();
+                    String::from_utf8(url.to_vec()).unwrap()
+                })
+                .collect()
+        })
+        .collect()
+}
+
+// sss-zineの描き手では、.zineのページのテキストにあるURLは、PDFのそのページで、そのURLを開くリンクになる。画像のページには、リンクがない。
+#[test]
+fn the_sss_zine_drawer_exports_a_url_of_a_zine_page_as_a_link_on_that_page_and_no_link_on_an_image_page()
+ {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_text_zine(dir.path(), "sample-b.zine", "see http://example.com/a now");
+
+    let document = export_pdf_with_sss_zine(dir.path());
+
+    let no_links: Vec<String> = Vec::new();
+    assert_eq!(
+        link_urls_of(&document),
+        [no_links, vec!["http://example.com/a".to_owned()]]
+    );
+}
+
+// .zineのページが2つあるPDFでは、それぞれのページのURLのリンクが、そのページに付く。
+#[test]
+fn links_of_two_zine_pages_are_each_on_their_own_page() {
+    let dir = TempDir::new().unwrap();
+    write_text_zine(dir.path(), "sample-a.zine", "http://example.com/a");
+    write_text_zine(
+        dir.path(),
+        "sample-b.zine",
+        "https://example.com/b と http://example.com/c",
+    );
+
+    let document = export_pdf_with_sss_zine(dir.path());
+
+    assert_eq!(
+        link_urls_of(&document),
+        [
+            vec!["http://example.com/a"],
+            vec!["https://example.com/b", "http://example.com/c"]
+        ]
+    );
+}
+
+// リンクの注釈は、sss-zineがその.zineから作るPDFの注釈と、範囲もリンク先も含めて、すべて同じである。前にほかのページがあっても、変わらない。
+#[test]
+fn annotation_of_a_link_is_the_same_as_in_the_pdf_that_sss_zine_makes_even_after_another_page() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_text_zine(dir.path(), "sample-b.zine", "see http://example.com/a now");
+    let made = sss_zine_render::render_pdf(&dir.path().join("sample-b.zine")).unwrap();
+    let made = Document::load_mem(&made.into_pdf()).unwrap();
+
+    let document = export_pdf_with_sss_zine(dir.path());
+
+    let annotations = annotations_of(&document);
+    assert_eq!(annotations[1].len(), 1);
+    assert_eq!(annotations[1], annotations_of(&made)[0]);
+}
+
 // sss-zineの描き手では、PDFの書き出しでも、sss-zineが読めない.zineのページがあると、PDFは書き出されず、ダイアログは閉じ、ファイル名と理由が表示される。
 #[test]
 fn the_sss_zine_drawer_does_not_export_a_pdf_with_a_zine_page_that_sss_zine_cannot_read() {
