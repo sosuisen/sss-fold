@@ -1194,8 +1194,11 @@ fn the_notice_of_an_earlier_export_does_not_stay_in_the_next_done_dialog() {
     let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
     click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
     assert!(label_center(&runner, MISSING_FONTS).is_some());
+    runner.poll(Duration::from_millis(10), Duration::from_millis(300));
     let (x, y) = label_center(&runner, "OK").unwrap();
     click_and_settle(&mut runner, x, y);
+    assert_eq!(label_center(&runner, EXPORTED), None);
+    runner.poll(Duration::from_millis(10), Duration::from_millis(300));
 
     click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
 

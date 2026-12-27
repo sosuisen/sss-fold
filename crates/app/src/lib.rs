@@ -1,6 +1,6 @@
 //! The window of the imposition app.
 
-use std::{io, path::PathBuf, time::Duration};
+use std::{collections::BTreeSet, io, path::PathBuf, time::Duration};
 
 use freya::prelude::*;
 
@@ -20,7 +20,7 @@ use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
 use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
 use theme::{PLACEHOLDER, WINDOW, app_theme, colors};
-pub use zine_drawer::ZineDrawer;
+pub use zine_drawer::{Drawn, ZineDrawer};
 
 const CELL_WIDTH: f32 = 180.;
 const CELL_HEIGHT: f32 = 250.;
@@ -34,6 +34,7 @@ struct Session {
     pages: State<Vec<Page>>,
     status: State<String>,
     progress: State<Progress>,
+    missing_fonts: State<Vec<String>>,
 }
 
 impl Session {
@@ -69,8 +70,9 @@ impl Session {
     async fn export(mut self, job: ExportJob, drawer: ZineDrawer) {
         let pages = self.pages.peek().clone();
         match self.run(job, &pages, &drawer).await {
-            Ok(message) => {
+            Ok((message, missing_fonts)) => {
                 self.status.set(message);
+                self.missing_fonts.set(missing_fonts);
                 self.progress.set(Progress::Done);
             }
             Err(error) => {
@@ -85,18 +87,19 @@ impl Session {
         mut job: ExportJob,
         pages: &[Page],
         drawer: &ZineDrawer,
-    ) -> Result<String, ExportError> {
+    ) -> Result<(String, Vec<String>), ExportError> {
         let total = pages.len();
+        let mut missing_fonts = BTreeSet::new();
         for (index, page) in pages.iter().enumerate() {
             self.progress.set(Progress::Running { done: index, total });
             timer(EXPORT_PAUSE).await;
             if let Some(folder) = self.folder.peek().as_ref() {
-                job.add(folder, index, page, drawer)?;
+                missing_fonts.extend(job.add(folder, index, page, drawer)?);
             }
         }
         self.progress.set(Progress::Running { done: total, total });
         timer(EXPORT_PAUSE).await;
-        job.finish()
+        Ok((job.finish()?, missing_fonts.into_iter().collect()))
     }
 }
 
@@ -118,6 +121,7 @@ pub fn app(
         pages: use_state(Vec::new),
         status: use_state(String::new),
         progress: use_state(|| Progress::Idle),
+        missing_fonts: use_state(Vec::new),
     };
     let hover_gap = use_state(|| None::<usize>);
     let mut file_hover = use_state(|| false);
@@ -154,6 +158,7 @@ pub fn app(
         })
         .child(ExportDialog {
             progress: session.progress,
+            missing_fonts: session.missing_fonts,
         })
 }
 
