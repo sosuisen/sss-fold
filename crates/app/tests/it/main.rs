@@ -1266,3 +1266,31 @@ fn the_sss_zine_drawer_names_a_font_that_the_machine_does_not_have_in_the_number
 
     assert!(label_center(&runner, NO_SUCH_FONT).is_some());
 }
+
+// ページごとに別のフォントがなかったときは、すべてのページのフォントの名前が表示される。
+#[test]
+fn the_fonts_missing_on_different_pages_are_all_named() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample-a.zine");
+    write_zine(dir.path(), "sample-b.zine");
+    write_png(dir.path(), "sample-c.png");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, Some(out.path().join("pages.pdf")), None);
+    let drawer = ZineDrawer::new(
+        |_| Ok(DRAWN_ZINE.to_vec().into()),
+        |path| {
+            let font = if path.ends_with("sample-a.zine") {
+                "Sample Font A"
+            } else {
+                "Sample Font B"
+            };
+            Ok(Drawn::new(zine_pdf(), vec![font.to_string()]))
+        },
+    );
+    let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(label_center(&runner, "Sample Font A").is_some());
+    assert!(label_center(&runner, "Sample Font B").is_some());
+}
