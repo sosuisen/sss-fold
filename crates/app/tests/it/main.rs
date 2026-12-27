@@ -12,7 +12,7 @@ use std::{num::NonZeroU32, time::Duration};
 
 use freya_testing::prelude::*;
 use lopdf::{Document, Object, dictionary};
-use sss_fold::{AppExit, Browser, Dialogs, ZineDrawer};
+use sss_fold::{AppExit, Browser, Dialogs, Drawn, ZineDrawer};
 use sss_fold_core::Folder;
 use sss_zine_document::{Frame, ObjectId, RgbColor, Sheet, SheetSize, TextObject, WritingMode};
 use tempfile::TempDir;
@@ -102,7 +102,10 @@ fn zine_pdf() -> Vec<u8> {
 }
 
 fn fake_drawer() -> ZineDrawer {
-    ZineDrawer::new(|_| Ok(DRAWN_ZINE.to_vec()), |_| Ok(zine_pdf()))
+    ZineDrawer::new(
+        |_| Ok(DRAWN_ZINE.to_vec().into()),
+        |_| Ok(zine_pdf().into()),
+    )
 }
 
 fn page_sizes(pdf: &Path) -> Vec<(f32, f32)> {
@@ -256,7 +259,10 @@ fn the_export_button_writes_a_zine_page_as_the_pdf_page_of_the_drawer() {
     let out = TempDir::new().unwrap();
     let pdf = out.path().join("pages.pdf");
     let dialogs = answering(None, Some(pdf.clone()), None);
-    let drawer = ZineDrawer::new(|_| Err("no png for a pdf".to_string()), |_| Ok(zine_pdf()));
+    let drawer = ZineDrawer::new(
+        |_| Err("no png for a pdf".to_string()),
+        |_| Ok(zine_pdf().into()),
+    );
     let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
 
     click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
@@ -586,12 +592,12 @@ fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
 #[test]
 fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_else() {
     let dialogs = answering(None, None, None);
-    let drawer = ZineDrawer::new(|_| Ok(Vec::new()), |_| Ok(Vec::new()));
+    let drawer = ZineDrawer::new(|_| Ok(Vec::new().into()), |_| Ok(Vec::new().into()));
 
     assert!(dialogs == dialogs.clone());
     assert!(dialogs != answering(None, None, None));
     assert!(drawer == drawer.clone());
-    assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new()), |_| Ok(Vec::new())));
+    assert!(drawer != ZineDrawer::new(|_| Ok(Vec::new().into()), |_| Ok(Vec::new().into())));
     let exit = AppExit::new(|| {});
     assert!(exit == exit.clone());
     assert!(exit != AppExit::new(|| {}));
@@ -1075,4 +1081,185 @@ fn file_menu_is_brighter_than_the_dialog() {
             .all(|(&menu, dialog)| menu > dialog),
         "menu {inside:?}, dialog {dialog:?}"
     );
+}
+
+const MISSING_FONTS: &str = "次のフォントが見つからなかったので、別のフォントで描きました。";
+
+fn drawer_missing(fonts: &'static [&'static str]) -> ZineDrawer {
+    let names = || fonts.iter().map(ToString::to_string).collect::<Vec<_>>();
+    ZineDrawer::new(
+        move |_| Ok(Drawn::new(DRAWN_ZINE.to_vec(), names())),
+        move |_| Ok(Drawn::new(zine_pdf(), names())),
+    )
+}
+
+// PDFの書き出しで、.zineのフォントが機械になかったときは、「できました！」のダイアログに、その知らせとフォントの名前が表示される。
+#[test]
+fn the_done_dialog_of_the_pdf_export_names_the_fonts_that_were_missing() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, Some(out.path().join("pages.pdf")), None);
+    let drawer = drawer_missing(&["Sample Font B", "Sample Font A"]);
+    let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(label_center(&runner, EXPORTED).is_some());
+    assert!(label_center(&runner, MISSING_FONTS).is_some());
+    let (_, first) = label_center(&runner, "Sample Font A").unwrap();
+    let (_, second) = label_center(&runner, "Sample Font B").unwrap();
+    assert!(first < second);
+}
+
+// 連番の書き出しでも、機械になかったフォントの名前が表示される。
+#[test]
+fn the_done_dialog_of_the_numbered_export_names_the_fonts_that_were_missing() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, None, Some(out.path().to_path_buf()));
+    let drawer = drawer_missing(&["Sample Font A"]);
+    let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert!(label_center(&runner, MISSING_FONTS).is_some());
+    assert!(label_center(&runner, "Sample Font A").is_some());
+}
+
+fn count_labels(runner: &TestingRunner, text: &str) -> usize {
+    runner
+        .find_many(|_, element| {
+            let label = Label::try_downcast(element)?;
+            (label.text == text).then_some(())
+        })
+        .len()
+}
+
+// 同じフォントが何ページかでなかったときも、その名前は1回だけ表示される。
+#[test]
+fn a_font_missing_on_several_pages_is_named_once() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample-a.zine");
+    write_zine(dir.path(), "sample-b.zine");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, Some(out.path().join("pages.pdf")), None);
+    let drawer = drawer_missing(&["Sample Font A"]);
+    let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert_eq!(count_labels(&runner, "Sample Font A"), 1);
+}
+
+// すべてのフォントが機械にあったときは、フォントの知らせは表示されない。
+#[test]
+fn the_done_dialog_says_nothing_about_fonts_when_none_was_missing() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let mut runner = launch_exporting_pdf(dir.path(), &out.path().join("pages.pdf"));
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(label_center(&runner, EXPORTED).is_some());
+    assert_eq!(label_center(&runner, MISSING_FONTS), None);
+}
+
+// フォントがなかった書き出しのあとで、フォントがそろった書き出しをすると、前の知らせは残らない。
+#[test]
+fn the_notice_of_an_earlier_export_does_not_stay_in_the_next_done_dialog() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample.zine");
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, Some(out.path().join("pages.pdf")), None);
+    let calls = Rc::new(Cell::new(0));
+    let drawer = ZineDrawer::new(
+        |_| Ok(DRAWN_ZINE.to_vec().into()),
+        move |_| {
+            calls.set(calls.get() + 1);
+            let fonts = if calls.get() == 1 {
+                vec!["Sample Font A".to_string()]
+            } else {
+                Vec::new()
+            };
+            Ok(Drawn::new(zine_pdf(), fonts))
+        },
+    );
+    let mut runner = launch_drawing_with(Some(dir.path().to_path_buf()), dialogs, drawer);
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+    assert!(label_center(&runner, MISSING_FONTS).is_some());
+    let (x, y) = label_center(&runner, "OK").unwrap();
+    click_and_settle(&mut runner, x, y);
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(label_center(&runner, EXPORTED).is_some());
+    assert_eq!(label_center(&runner, MISSING_FONTS), None);
+    assert_eq!(label_center(&runner, "Sample Font A"), None);
+}
+
+fn write_zine_with_font(dir: &Path, name: &str, family: &str) {
+    let mut text = TextObject::new(
+        ObjectId::new(1),
+        Frame::whole(20, 20, 300, 100),
+        NonZeroU32::new(40).unwrap(),
+        WritingMode::HorizontalTb,
+    );
+    text.set_text("sample".to_owned());
+    text.set_font_family(Some(family.to_owned()));
+    let sheet = Sheet::new(
+        SheetSize::new(400, 300).unwrap(),
+        vec![sss_zine_document::Object::Text(text)],
+        RgbColor::new(255, 255, 255),
+        None,
+    );
+    fs::write(dir.join(name), sss_zine_document::write_zine(&sheet, None)).unwrap();
+}
+
+const NO_SUCH_FONT: &str = "No Such Sample Font 0";
+
+// sss-zineの描き手では、PDFの書き出しで、.zineが指すフォントが機械にないと、その名前が表示される。
+#[test]
+fn the_sss_zine_drawer_names_a_font_that_the_machine_does_not_have_in_the_pdf_export() {
+    let dir = TempDir::new().unwrap();
+    write_zine_with_font(dir.path(), "sample.zine", NO_SUCH_FONT);
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, Some(out.path().join("pages.pdf")), None);
+    let mut runner = launch_drawing_with(
+        Some(dir.path().to_path_buf()),
+        dialogs,
+        ZineDrawer::sss_zine(),
+    );
+
+    click_and_settle(&mut runner, EXPORT_BUTTON.0, EXPORT_BUTTON.1);
+
+    assert!(label_center(&runner, NO_SUCH_FONT).is_some());
+}
+
+// sss-zineの描き手では、連番の書き出しでも、機械にないフォントの名前が表示される。
+#[test]
+fn the_sss_zine_drawer_names_a_font_that_the_machine_does_not_have_in_the_numbered_export() {
+    let dir = TempDir::new().unwrap();
+    write_zine_with_font(dir.path(), "sample.zine", NO_SUCH_FONT);
+    let out = TempDir::new().unwrap();
+    let dialogs = answering(None, None, Some(out.path().to_path_buf()));
+    let mut runner = launch_drawing_with(
+        Some(dir.path().to_path_buf()),
+        dialogs,
+        ZineDrawer::sss_zine(),
+    );
+
+    click_and_settle(
+        &mut runner,
+        NUMBERED_EXPORT_BUTTON.0,
+        NUMBERED_EXPORT_BUTTON.1,
+    );
+
+    assert!(label_center(&runner, NO_SUCH_FONT).is_some());
 }
