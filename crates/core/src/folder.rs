@@ -147,8 +147,26 @@ impl Folder {
         self.save_order()
     }
 
+    /// Renames the file of a page to `stem` with the extension it has, and saves the order.
+    ///
+    /// The page keeps its identity and its place. An unknown page is left alone.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file cannot be renamed or the order cannot be saved.
+    pub fn rename_page(&mut self, id: PageId, stem: &str) -> io::Result<()> {
+        let Some(index) = self.pages.iter().position(|page| page.id == id) else {
+            return Ok(());
+        };
+        let old = &self.pages[index].file_name;
+        let new = format!("{stem}{}", split_extension(old).1);
+        fs::rename(self.dir.join(old), self.dir.join(&new))?;
+        self.pages[index].file_name = new;
+        self.save_order()
+    }
+
     fn free_name(&self, name: &str) -> String {
-        let (stem, extension) = name.split_at(name.rfind('.').unwrap_or(name.len()));
+        let (stem, extension) = split_extension(name);
         let mut candidate = name.to_string();
         let mut number = 2;
         while self.dir.join(&candidate).exists() {
@@ -208,6 +226,10 @@ fn page_file_names(dir: &Path) -> io::Result<Vec<String>> {
         }
     }
     Ok(names)
+}
+
+fn split_extension(name: &str) -> (&str, &str) {
+    name.split_at(name.rfind('.').unwrap_or(name.len()))
 }
 
 fn is_page_file(name: &str) -> bool {
