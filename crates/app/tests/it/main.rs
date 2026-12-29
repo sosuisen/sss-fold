@@ -12,7 +12,7 @@ use std::{num::NonZeroU32, time::Duration};
 
 use freya_testing::prelude::*;
 use lopdf::{Document, Object, dictionary};
-use sss_fold::{AppExit, Browser, Dialogs, Drawn, ZineDrawer};
+use sss_fold::{AppExit, Browser, Dialogs, Drawn, FileOpener, ZineDrawer};
 use sss_fold_core::Folder;
 use sss_zine_document::{Frame, ObjectId, RgbColor, Sheet, SheetSize, TextObject, WritingMode};
 use tempfile::TempDir;
@@ -145,7 +145,14 @@ fn launch_exiting_with(
     drawer: ZineDrawer,
     exit: AppExit,
 ) -> TestingRunner {
-    launch_with_os(initial_dir, dialogs, drawer, exit, Browser::new(|_| {}))
+    launch_with_os(
+        initial_dir,
+        dialogs,
+        drawer,
+        exit,
+        Browser::new(|_| {}),
+        FileOpener::new(|_| {}),
+    )
 }
 
 fn launch_with_os(
@@ -154,6 +161,7 @@ fn launch_with_os(
     drawer: ZineDrawer,
     exit: AppExit,
     browser: Browser,
+    opener: FileOpener,
 ) -> TestingRunner {
     let (mut runner, ()) = TestingRunner::new(
         move || {
@@ -163,6 +171,7 @@ fn launch_with_os(
                 drawer.clone(),
                 exit.clone(),
                 browser.clone(),
+                opener.clone(),
             )
         },
         (800., 600.).into(),
@@ -708,9 +717,9 @@ fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
     assert_eq!(*picture.get_pixel(40, FIRST_ROW_Y as u32 - 40), PLACEHOLDER);
 }
 
-// ダイアログ、zineの描き手、アプリの終わらせ方、ブラウザーは、コピーとは等しく、別に作ったものとは等しくない。
+// ダイアログ、zineの描き手、アプリの終わらせ方、ブラウザー、ファイルの開き手は、コピーとは等しく、別に作ったものとは等しくない。
 #[test]
-fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_else() {
+fn dialogs_zine_drawers_app_exits_browsers_and_file_openers_equal_their_clones_and_nothing_else() {
     let dialogs = answering(None, None, None);
     let drawer = ZineDrawer::new(|_| Ok(Vec::new().into()), |_| Ok(Vec::new().into()));
 
@@ -724,6 +733,9 @@ fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_el
     let browser = Browser::new(|_| {});
     assert!(browser == browser.clone());
     assert!(browser != Browser::new(|_| {}));
+    let opener = FileOpener::new(|_| {});
+    assert!(opener == opener.clone());
+    assert!(opener != FileOpener::new(|_| {}));
 }
 
 // ドラッグ中にページの上から何もない所へ出ると、ドロップできる印が消える。
@@ -1056,6 +1068,7 @@ fn pressing_the_url_in_about_opens_it_in_the_browser() {
         drawer,
         AppExit::new(|| {}),
         browser,
+        FileOpener::new(|_| {}),
     );
     open_about(&mut runner);
 
@@ -1413,4 +1426,274 @@ fn the_fonts_missing_on_different_pages_are_all_named() {
 
     assert!(label_center(&runner, "Sample Font A").is_some());
     assert!(label_center(&runner, "Sample Font B").is_some());
+}
+
+const FIRST_PAGE: (f64, f64) = (90., FIRST_ROW_Y);
+
+fn launch_recording_opened_files(dir: &Path) -> (TestingRunner, Rc<RefCell<Vec<PathBuf>>>) {
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let opener = FileOpener::new({
+        let opened = opened.clone();
+        move |path| opened.borrow_mut().push(path.to_path_buf())
+    });
+    let runner = launch_with_os(
+        Some(dir.to_path_buf()),
+        answering(None, None, None),
+        fake_drawer(),
+        AppExit::new(|| {}),
+        Browser::new(|_| {}),
+        opener,
+    );
+    (runner, opened)
+}
+
+// ページをダブルクリックすると、そのページのファイルが開き手に渡される。
+#[test]
+fn double_clicking_a_page_opens_its_file() {
+    let dir = three_pages();
+    let (mut runner, opened) = launch_recording_opened_files(dir.path());
+
+    runner.click_cursor(FIRST_PAGE);
+    runner.click_cursor(FIRST_PAGE);
+
+    assert_eq!(*opened.borrow(), [dir.path().join("sample-a.png")]);
+}
+
+// ページを1回クリックしただけでは、ファイルは開かれない。
+#[test]
+fn clicking_a_page_once_opens_nothing() {
+    let dir = three_pages();
+    let (mut runner, opened) = launch_recording_opened_files(dir.path());
+
+    runner.click_cursor(FIRST_PAGE);
+
+    assert!(opened.borrow().is_empty());
+}
+
+// 別々のページを続けて1回ずつクリックしても、ファイルは開かれない。
+#[test]
+fn clicking_two_pages_once_each_opens_nothing() {
+    let dir = three_pages();
+    let (mut runner, opened) = launch_recording_opened_files(dir.path());
+
+    runner.click_cursor(FIRST_PAGE);
+    runner.click_cursor((FIRST_PAGE.0 + 180., FIRST_PAGE.1));
+
+    assert!(opened.borrow().is_empty());
+}
+
+const RENAME_ITEM: &str = "ファイル名を変更";
+const CANCEL: &str = "キャンセル";
+const NAME_TAKEN: &str = "同じ名前のファイルがあります";
+const NAME_INVALID: &str = "名前が空か、ファイル名に使えない文字があります";
+const POPUP_FADE: Duration = Duration::from_millis(400);
+
+fn right_click(runner: &mut TestingRunner, cursor: (f64, f64)) {
+    runner.move_cursor(cursor);
+    for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
+        runner.send_event(PlatformEvent::Mouse {
+            name,
+            cursor: cursor.into(),
+            button: Some(MouseButton::Right),
+        });
+        runner.sync_and_update();
+    }
+}
+
+fn open_rename_dialog(runner: &mut TestingRunner, page: (f64, f64)) {
+    right_click(runner, page);
+    click_label(runner, RENAME_ITEM);
+}
+
+fn replace_name(runner: &mut TestingRunner, name: &str) {
+    runner.send_event(PlatformEvent::Keyboard {
+        name: KeyboardEventName::KeyDown,
+        key: Key::Character("a".into()),
+        code: Code::KeyA,
+        modifiers: Modifiers::CONTROL,
+    });
+    runner.sync_and_update();
+    runner.write_text(name);
+}
+
+fn press_enter(runner: &mut TestingRunner) {
+    runner.press_key(Key::Named(NamedKey::Enter));
+    runner.poll(Duration::from_millis(10), Duration::from_millis(100));
+}
+
+// ページを右クリックすると、「ファイル名を変更」のメニューが出る。
+#[test]
+fn right_clicking_a_page_shows_the_rename_menu() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    right_click(&mut runner, FIRST_PAGE);
+
+    assert!(label_center(&runner, RENAME_ITEM).is_some());
+}
+
+// ページのない所を右クリックしても、メニューは出ない。
+#[test]
+fn right_clicking_the_empty_stage_shows_no_menu() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    right_click(&mut runner, (600., 500.));
+
+    assert!(label_center(&runner, RENAME_ITEM).is_none());
+}
+
+// メニューの「ファイル名を変更」を選ぶと、メニューが閉じ、拡張子とOKとキャンセルのあるダイアログが出る。
+#[test]
+fn choosing_rename_closes_the_menu_and_shows_a_dialog_with_the_extension_ok_and_cancel() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    assert_eq!(count_labels(&runner, RENAME_ITEM), 1);
+    assert!(label_center(&runner, ".png").is_some());
+    assert!(label_center(&runner, "OK").is_some());
+    assert!(label_center(&runner, CANCEL).is_some());
+}
+
+// ダイアログの入力欄には、今の名前から拡張子を除いたものが入っている。文字を打つと、その名前に足される。
+#[test]
+fn the_rename_dialog_starts_with_the_name_without_the_extension() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    runner.write_text("#");
+    click_label(&mut runner, "OK");
+
+    let renamed = page_names(dir.path())[0].clone();
+    assert_ne!(renamed, "sample-a.png");
+    assert_eq!(renamed.replace('#', ""), "sample-a.png");
+}
+
+// 名前を入れてOKを押すと、ファイルの名前が変わり、ページの位置は変わらず、ページの下の名前も変わって、ダイアログが閉じる。
+#[test]
+fn pressing_ok_renames_the_file_and_the_label_of_the_page_and_closes_the_dialog() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, (FIRST_PAGE.0 + 180., FIRST_PAGE.1));
+
+    replace_name(&mut runner, "sample-z");
+    click_label(&mut runner, "OK");
+
+    assert!(dir.path().join("sample-z.png").exists());
+    assert!(!dir.path().join("sample-b.png").exists());
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-a.png", "sample-z.png", "sample-c.png"]
+    );
+    assert!(label_center(&runner, "sample-z.png").is_some());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
+// Enterキーでも、名前が決まる。
+#[test]
+fn the_enter_key_renames_the_file() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample-z");
+    press_enter(&mut runner);
+
+    assert!(dir.path().join("sample-z.png").exists());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
+// キャンセルを押すと、ダイアログが閉じ、ファイルの名前は変わらない。
+#[test]
+fn pressing_cancel_closes_the_dialog_without_renaming() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+    replace_name(&mut runner, "sample-z");
+
+    click_label(&mut runner, CANCEL);
+
+    assert!(dir.path().join("sample-a.png").exists());
+    assert!(!dir.path().join("sample-z.png").exists());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
+// Escキーを押すと、ダイアログが閉じ、ファイルの名前は変わらない。
+#[test]
+fn the_escape_key_closes_the_dialog_without_renaming() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+    replace_name(&mut runner, "sample-z");
+
+    runner.press_key(Key::Named(NamedKey::Escape));
+    runner.sync_and_update();
+
+    assert!(dir.path().join("sample-a.png").exists());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
+// 同じ名前のファイルがあるときは、ダイアログにその知らせが出て、ダイアログは閉じず、ファイルは変わらない。
+#[test]
+fn a_taken_name_is_told_in_the_dialog_which_stays_open() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample-b");
+    click_label(&mut runner, "OK");
+
+    assert!(label_center(&runner, NAME_TAKEN).is_some());
+    assert!(label_center(&runner, CANCEL).is_some());
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-a.png", "sample-b.png", "sample-c.png"]
+    );
+}
+
+// ファイル名に使えない文字のある名前では、ダイアログにその知らせが出て、ダイアログは閉じない。
+#[test]
+fn a_name_with_a_forbidden_character_is_told_in_the_dialog_which_stays_open() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample?");
+    click_label(&mut runner, "OK");
+
+    assert!(label_center(&runner, NAME_INVALID).is_some());
+    assert!(label_center(&runner, CANCEL).is_some());
+}
+
+// 前の知らせは、ダイアログを開き直すと残らない。
+#[test]
+fn the_notice_does_not_stay_when_the_dialog_opens_again() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+    replace_name(&mut runner, "sample-b");
+    click_label(&mut runner, "OK");
+    click_label(&mut runner, CANCEL);
+    runner.poll(Duration::from_millis(10), POPUP_FADE);
+
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    assert!(label_center(&runner, NAME_TAKEN).is_none());
+}
+
+// .zineのページも、名前を変えられる。拡張子は.zineのままである。
+#[test]
+fn a_zine_page_is_renamed_with_its_extension_kept() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample-a.zine");
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample-z");
+    click_label(&mut runner, "OK");
+
+    assert_eq!(page_names(dir.path()), ["sample-z.zine"]);
 }

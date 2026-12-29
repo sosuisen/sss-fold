@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 const ORDER_FILE: &str = "sss-fold.json";
 const IMAGE_EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "bmp", "gif", "webp"];
 const ZINE_EXTENSION: &str = "zine";
+const FORBIDDEN_CHARACTERS: [char; 9] = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
 /// The identity of a page, which stays the same while the folder is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -31,6 +32,11 @@ impl Page {
         &self.file_name
     }
 
+    /// Returns the file name of the page without its extension.
+    pub fn stem(&self) -> &str {
+        split_extension(&self.file_name).0
+    }
+
     /// Returns whether the page is a `.zine` file of sss-zine.
     pub fn is_zine(&self) -> bool {
         has_extension(&self.file_name, ZINE_EXTENSION)
@@ -46,7 +52,7 @@ struct Order {
 ///
 /// A page file is an image (PNG, JPEG, BMP, GIF or WebP) or a `.zine` file.
 ///
-/// The files are never renamed. The order is saved in `sss-fold.json` in the folder.
+/// A file is renamed only by [`Folder::rename_page`], never to keep the order. The order is saved in `sss-fold.json` in the folder.
 #[derive(Debug)]
 pub struct Folder {
     dir: PathBuf,
@@ -147,8 +153,40 @@ impl Folder {
         self.save_order()
     }
 
+    /// Renames the file of a page to `stem` with the extension it has, and saves the order.
+    ///
+    /// The page keeps its identity and its place. An unknown page is left alone, and so is a page
+    /// that has this name already.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error of the kind [`io::ErrorKind::InvalidInput`] when `stem` is empty or has a
+    /// character that a file name cannot have: a control character or one of `\ / : * ? " < > |`.
+    /// Returns an error of the kind [`io::ErrorKind::AlreadyExists`] when the folder has a file
+    /// with the new name. Returns an error when the file cannot be renamed or the order cannot be
+    /// saved.
+    pub fn rename_page(&mut self, id: PageId, stem: &str) -> io::Result<()> {
+        let Some(index) = self.pages.iter().position(|page| page.id == id) else {
+            return Ok(());
+        };
+        let old = &self.pages[index].file_name;
+        let new = format!("{stem}{}", split_extension(old).1);
+        if new == *old {
+            return Ok(());
+        }
+        if stem.is_empty() || stem.contains(is_forbidden) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        if self.dir.join(&new).exists() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        fs::rename(self.dir.join(old), self.dir.join(&new))?;
+        self.pages[index].file_name = new;
+        self.save_order()
+    }
+
     fn free_name(&self, name: &str) -> String {
-        let (stem, extension) = name.split_at(name.rfind('.').unwrap_or(name.len()));
+        let (stem, extension) = split_extension(name);
         let mut candidate = name.to_string();
         let mut number = 2;
         while self.dir.join(&candidate).exists() {
@@ -208,6 +246,14 @@ fn page_file_names(dir: &Path) -> io::Result<Vec<String>> {
         }
     }
     Ok(names)
+}
+
+fn is_forbidden(character: char) -> bool {
+    character.is_control() || FORBIDDEN_CHARACTERS.contains(&character)
+}
+
+fn split_extension(name: &str) -> (&str, &str) {
+    name.split_at(name.rfind('.').unwrap_or(name.len()))
 }
 
 fn is_page_file(name: &str) -> bool {
