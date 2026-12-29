@@ -6,6 +6,7 @@ sss-fold is a simple tool that puts pages in order to make one book.
 
 - You open a folder of images and `.zine` files. Each file becomes one page.
 - You drag the pages to put them in order.
+- You right-click a page to rename its file. You double-click a page to open its file.
 - You can export the pages as one PDF file, or as numbered images.
 - In the PDF, the text of a `.zine` page stays text. It does not become a picture.
 
