@@ -31,6 +31,11 @@ impl Page {
         &self.file_name
     }
 
+    /// Returns the file name of the page without its extension.
+    pub fn stem(&self) -> &str {
+        todo!()
+    }
+
     /// Returns whether the page is a `.zine` file of sss-zine.
     pub fn is_zine(&self) -> bool {
         has_extension(&self.file_name, ZINE_EXTENSION)

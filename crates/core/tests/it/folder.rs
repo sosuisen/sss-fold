@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, io, path::Path};
 
 use sss_fold_core::Folder;
 use tempfile::TempDir;
@@ -241,4 +241,65 @@ fn renaming_a_page_renames_its_file_and_keeps_the_extension_and_the_place() {
     assert_eq!(png_names(dir.path()), ["sample-b.png", "sample-z.png"]);
     let reopened = Folder::open(dir.path()).unwrap();
     assert_eq!(page_names(&reopened), ["sample-z.png", "sample-b.png"]);
+}
+
+// 同じ名前のファイルがフォルダーにあるときは、名前を変えられず、どのファイルもページも変わらない。
+#[test]
+fn renaming_a_page_to_a_taken_name_fails_and_changes_nothing() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    fs::write(dir.path().join("sample-b.png"), "the other file").unwrap();
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let first = folder.pages()[0].id();
+
+    let error = folder.rename_page(first, "sample-b").unwrap_err();
+
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(page_names(&folder), ["sample-a.png", "sample-b.png"]);
+    assert_eq!(
+        fs::read(dir.path().join("sample-b.png")).unwrap(),
+        b"the other file"
+    );
+}
+
+// 空の名前と、ファイル名に使えない文字のある名前には、変えられない。
+#[test]
+fn renaming_a_page_to_an_empty_name_or_a_name_with_a_forbidden_character_fails() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    fs::create_dir(dir.path().join("sub")).unwrap();
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let first = folder.pages()[0].id();
+
+    for stem in [
+        "", "sub/b", "sub\\b", "b:c", "b*", "b?", "b\"", "b<", "b>", "b|", "b\n",
+    ] {
+        let error = folder.rename_page(first, stem).unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{stem:?}");
+    }
+    assert_eq!(png_names(dir.path()), ["sample-a.png"]);
+}
+
+// 今と同じ名前に変えても、エラーにならず、何も変わらない。
+#[test]
+fn renaming_a_page_to_the_name_it_has_changes_nothing() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let first = folder.pages()[0].id();
+
+    folder.rename_page(first, "sample-a").unwrap();
+
+    assert_eq!(page_names(&folder), ["sample-a.png"]);
+}
+
+// ページの名前の、拡張子を除いた部分が分かる。
+#[test]
+fn a_page_tells_its_name_without_the_extension() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample.v2.png");
+    let folder = Folder::open(dir.path()).unwrap();
+
+    assert_eq!(folder.pages()[0].stem(), "sample.v2");
 }
