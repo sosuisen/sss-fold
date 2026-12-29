@@ -12,7 +12,7 @@ use std::{num::NonZeroU32, time::Duration};
 
 use freya_testing::prelude::*;
 use lopdf::{Document, Object, dictionary};
-use sss_fold::{AppExit, Browser, Dialogs, Drawn, ZineDrawer};
+use sss_fold::{AppExit, Browser, Dialogs, Drawn, FileOpener, ZineDrawer};
 use sss_fold_core::Folder;
 use sss_zine_document::{Frame, ObjectId, RgbColor, Sheet, SheetSize, TextObject, WritingMode};
 use tempfile::TempDir;
@@ -145,7 +145,14 @@ fn launch_exiting_with(
     drawer: ZineDrawer,
     exit: AppExit,
 ) -> TestingRunner {
-    launch_with_os(initial_dir, dialogs, drawer, exit, Browser::new(|_| {}))
+    launch_with_os(
+        initial_dir,
+        dialogs,
+        drawer,
+        exit,
+        Browser::new(|_| {}),
+        FileOpener::new(|_| {}),
+    )
 }
 
 fn launch_with_os(
@@ -154,6 +161,7 @@ fn launch_with_os(
     drawer: ZineDrawer,
     exit: AppExit,
     browser: Browser,
+    opener: FileOpener,
 ) -> TestingRunner {
     let (mut runner, ()) = TestingRunner::new(
         move || {
@@ -163,6 +171,7 @@ fn launch_with_os(
                 drawer.clone(),
                 exit.clone(),
                 browser.clone(),
+                opener.clone(),
             )
         },
         (800., 600.).into(),
@@ -708,9 +717,9 @@ fn a_zine_page_without_a_thumbnail_is_shown_as_a_grey_box() {
     assert_eq!(*picture.get_pixel(40, FIRST_ROW_Y as u32 - 40), PLACEHOLDER);
 }
 
-// ダイアログ、zineの描き手、アプリの終わらせ方、ブラウザーは、コピーとは等しく、別に作ったものとは等しくない。
+// ダイアログ、zineの描き手、アプリの終わらせ方、ブラウザー、ファイルの開き手は、コピーとは等しく、別に作ったものとは等しくない。
 #[test]
-fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_else() {
+fn dialogs_zine_drawers_app_exits_browsers_and_file_openers_equal_their_clones_and_nothing_else() {
     let dialogs = answering(None, None, None);
     let drawer = ZineDrawer::new(|_| Ok(Vec::new().into()), |_| Ok(Vec::new().into()));
 
@@ -724,6 +733,9 @@ fn dialogs_zine_drawers_app_exits_and_browsers_equal_their_clones_and_nothing_el
     let browser = Browser::new(|_| {});
     assert!(browser == browser.clone());
     assert!(browser != Browser::new(|_| {}));
+    let opener = FileOpener::new(|_| {});
+    assert!(opener == opener.clone());
+    assert!(opener != FileOpener::new(|_| {}));
 }
 
 // ドラッグ中にページの上から何もない所へ出ると、ドロップできる印が消える。
@@ -1056,6 +1068,7 @@ fn pressing_the_url_in_about_opens_it_in_the_browser() {
         drawer,
         AppExit::new(|| {}),
         browser,
+        FileOpener::new(|_| {}),
     );
     open_about(&mut runner);
 
@@ -1413,4 +1426,58 @@ fn the_fonts_missing_on_different_pages_are_all_named() {
 
     assert!(label_center(&runner, "Sample Font A").is_some());
     assert!(label_center(&runner, "Sample Font B").is_some());
+}
+
+const FIRST_PAGE: (f64, f64) = (90., FIRST_ROW_Y);
+
+fn launch_recording_opened_files(dir: &Path) -> (TestingRunner, Rc<RefCell<Vec<PathBuf>>>) {
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let opener = FileOpener::new({
+        let opened = opened.clone();
+        move |path| opened.borrow_mut().push(path.to_path_buf())
+    });
+    let runner = launch_with_os(
+        Some(dir.to_path_buf()),
+        answering(None, None, None),
+        fake_drawer(),
+        AppExit::new(|| {}),
+        Browser::new(|_| {}),
+        opener,
+    );
+    (runner, opened)
+}
+
+// ページをダブルクリックすると、そのページのファイルが開き手に渡される。
+#[test]
+fn double_clicking_a_page_opens_its_file() {
+    let dir = three_pages();
+    let (mut runner, opened) = launch_recording_opened_files(dir.path());
+
+    runner.click_cursor(FIRST_PAGE);
+    runner.click_cursor(FIRST_PAGE);
+
+    assert_eq!(*opened.borrow(), [dir.path().join("sample-a.png")]);
+}
+
+// ページを1回クリックしただけでは、ファイルは開かれない。
+#[test]
+fn clicking_a_page_once_opens_nothing() {
+    let dir = three_pages();
+    let (mut runner, opened) = launch_recording_opened_files(dir.path());
+
+    runner.click_cursor(FIRST_PAGE);
+
+    assert!(opened.borrow().is_empty());
+}
+
+// 別々のページを続けて1回ずつクリックしても、ファイルは開かれない。
+#[test]
+fn clicking_two_pages_once_each_opens_nothing() {
+    let dir = three_pages();
+    let (mut runner, opened) = launch_recording_opened_files(dir.path());
+
+    runner.click_cursor(FIRST_PAGE);
+    runner.click_cursor((FIRST_PAGE.0 + 180., FIRST_PAGE.1));
+
+    assert!(opened.borrow().is_empty());
 }
