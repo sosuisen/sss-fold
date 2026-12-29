@@ -10,6 +10,7 @@ mod dialogs;
 mod export;
 mod file_opener;
 mod menu;
+mod rename;
 mod theme;
 mod zine_drawer;
 
@@ -20,6 +21,7 @@ pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
 pub use file_opener::FileOpener;
 use menu::MenuBar;
+use rename::{RENAME_ITEM, RenameDialog, Renaming};
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
 use theme::{PLACEHOLDER, WINDOW, app_theme, colors};
 pub use zine_drawer::{Drawn, ZineDrawer};
@@ -59,14 +61,19 @@ impl Session {
     }
 
     fn apply(mut self, action: impl FnOnce(&mut Folder) -> io::Result<()>) {
-        let mut guard = self.folder.write();
-        let Some(folder) = guard.as_mut() else {
-            return;
-        };
-        if let Err(error) = action(folder) {
+        if let Err(error) = self.try_apply(action) {
             self.status.set(error.to_string());
         }
+    }
+
+    fn try_apply(mut self, action: impl FnOnce(&mut Folder) -> io::Result<()>) -> io::Result<()> {
+        let mut guard = self.folder.write();
+        let Some(folder) = guard.as_mut() else {
+            return Ok(());
+        };
+        let result = action(folder);
         self.pages.set_if_modified(folder.pages().to_vec());
+        result
     }
 
     async fn export(mut self, job: ExportJob, drawer: ZineDrawer) {
@@ -128,6 +135,11 @@ pub fn app(
         missing_fonts: use_state(Vec::new),
     };
     let hover_gap = use_state(|| None::<usize>);
+    let renaming = Renaming::new(
+        use_state(|| None),
+        use_state(String::new),
+        use_state(|| None),
+    );
     let mut file_hover = use_state(|| false);
 
     use_hook(move || {
@@ -160,7 +172,10 @@ pub fn app(
             hover_gap,
             file_hover,
             opener,
+            renaming,
         })
+        .child(RenameDialog { session, renaming })
+        .child(ContextMenuViewer::new())
         .child(ExportDialog {
             progress: session.progress,
             missing_fonts: session.missing_fonts,
@@ -243,6 +258,7 @@ struct Stage {
     hover_gap: State<Option<usize>>,
     file_hover: State<bool>,
     opener: FileOpener,
+    renaming: Renaming,
 }
 
 impl Component for Stage {
@@ -260,6 +276,7 @@ impl Component for Stage {
             .unwrap_or_default();
         let last_gap = pages.len();
         let opener = self.opener.clone();
+        let renaming = self.renaming;
 
         let cells = pages
             .into_iter()
@@ -274,6 +291,7 @@ impl Component for Stage {
                         session,
                         hover_gap,
                         opener: opener.clone(),
+                        renaming,
                     })
                     .into()
             });
@@ -335,6 +353,7 @@ struct PageCell {
     session: Session,
     hover_gap: State<Option<usize>>,
     opener: FileOpener,
+    renaming: Renaming,
 }
 
 impl Component for PageCell {
@@ -343,6 +362,8 @@ impl Component for PageCell {
         let name = self.page.file_name().to_string();
         let opener = self.opener.clone();
         let path = self.path.clone();
+        let renaming = self.renaming;
+        let page = self.page.clone();
 
         DragZone::new(self.page.id())
             .drag_element(
@@ -358,7 +379,9 @@ impl Component for PageCell {
                     .width(Size::px(CELL_WIDTH))
                     .height(Size::px(CELL_HEIGHT))
                     .on_pointer_down(move |event: Event<PointerEventData>| {
-                        if event.data().is_primary()
+                        if is_secondary(event.data()) {
+                            ContextMenu::open_from_down(page_menu(renaming, page.clone()));
+                        } else if event.data().is_primary()
                             && EventsCombos::<()>::pressed(event.global_location()).is_double()
                         {
                             opener.open(&path);
@@ -398,6 +421,21 @@ impl Component for PageCell {
                     }),
             )
     }
+}
+
+fn is_secondary(pointer: &PointerEventData) -> bool {
+    matches!(pointer, PointerEventData::Mouse(mouse) if mouse.button == Some(MouseButton::Right))
+}
+
+fn page_menu(renaming: Renaming, page: Page) -> Menu {
+    Menu::new().child(
+        MenuItem::new()
+            .on_press(move |_| {
+                ContextMenu::close();
+                renaming.start(page.clone());
+            })
+            .child(RENAME_ITEM),
+    )
 }
 
 #[derive(PartialEq)]

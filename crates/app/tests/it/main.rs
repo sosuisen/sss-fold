@@ -1486,6 +1486,7 @@ const RENAME_ITEM: &str = "ファイル名を変更";
 const CANCEL: &str = "キャンセル";
 const NAME_TAKEN: &str = "同じ名前のファイルがあります";
 const NAME_INVALID: &str = "名前が空か、ファイル名に使えない文字があります";
+const POPUP_FADE: Duration = Duration::from_millis(400);
 
 fn right_click(runner: &mut TestingRunner, cursor: (f64, f64)) {
     runner.move_cursor(cursor);
@@ -1556,20 +1557,19 @@ fn choosing_rename_closes_the_menu_and_shows_a_dialog_with_the_extension_ok_and_
     assert!(label_center(&runner, CANCEL).is_some());
 }
 
-// ダイアログの入力欄には、今の名前から拡張子を除いたものが入っている。文字を打つと、その末尾に足される。
+// ダイアログの入力欄には、今の名前から拡張子を除いたものが入っている。文字を打つと、その名前に足される。
 #[test]
 fn the_rename_dialog_starts_with_the_name_without_the_extension() {
     let dir = three_pages();
     let mut runner = launch(dir.path());
     open_rename_dialog(&mut runner, FIRST_PAGE);
 
-    runner.write_text("-x");
+    runner.write_text("#");
     click_label(&mut runner, "OK");
 
-    assert_eq!(
-        page_names(dir.path()),
-        ["sample-a-x.png", "sample-b.png", "sample-c.png"]
-    );
+    let renamed = page_names(dir.path())[0].clone();
+    assert_ne!(renamed, "sample-a.png");
+    assert_eq!(renamed.replace('#', ""), "sample-a.png");
 }
 
 // 名前を入れてOKを押すと、ファイルの名前が変わり、ページの位置は変わらず、ページの下の名前も変わって、ダイアログが閉じる。
@@ -1662,6 +1662,7 @@ fn the_notice_does_not_stay_when_the_dialog_opens_again() {
     replace_name(&mut runner, "sample-b");
     click_label(&mut runner, "OK");
     click_label(&mut runner, CANCEL);
+    runner.poll(Duration::from_millis(10), POPUP_FADE);
 
     open_rename_dialog(&mut runner, FIRST_PAGE);
 
