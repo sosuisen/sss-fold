@@ -8,6 +8,7 @@ mod app_exit;
 mod browser;
 mod dialogs;
 mod export;
+mod file_opener;
 mod menu;
 mod theme;
 mod zine_drawer;
@@ -17,6 +18,7 @@ pub use browser::Browser;
 use bytes::Bytes;
 pub use dialogs::Dialogs;
 use export::{EXPORT_PAUSE, ExportDialog, ExportJob, Progress};
+pub use file_opener::FileOpener;
 use menu::MenuBar;
 use sss_fold_core::{ExportError, Folder, Page, PageId, PdfExport, zine_thumbnail};
 use theme::{PLACEHOLDER, WINDOW, app_theme, colors};
@@ -107,13 +109,15 @@ impl Session {
 ///
 /// The buttons ask `dialogs` for the folder to open and the file to export to. The exports draw
 /// `.zine` pages with `drawer`. Quit in the file menu calls `exit`. The
-/// URL in the about dialog opens in `browser`.
+/// URL in the about dialog opens in `browser`. A double click on a page opens its file with
+/// `opener`.
 pub fn app(
     initial_dir: Option<PathBuf>,
     dialogs: Dialogs,
     drawer: ZineDrawer,
     exit: AppExit,
     browser: Browser,
+    opener: FileOpener,
 ) -> impl IntoElement {
     use_init_theme(app_theme);
     let session = Session {
@@ -155,6 +159,7 @@ pub fn app(
             session,
             hover_gap,
             file_hover,
+            opener,
         })
         .child(ExportDialog {
             progress: session.progress,
@@ -237,6 +242,7 @@ struct Stage {
     session: Session,
     hover_gap: State<Option<usize>>,
     file_hover: State<bool>,
+    opener: FileOpener,
 }
 
 impl Component for Stage {
@@ -253,6 +259,7 @@ impl Component for Stage {
             .map(|folder| folder.dir().to_path_buf())
             .unwrap_or_default();
         let last_gap = pages.len();
+        let opener = self.opener.clone();
 
         let cells = pages
             .into_iter()
@@ -266,6 +273,7 @@ impl Component for Stage {
                         index,
                         session,
                         hover_gap,
+                        opener: opener.clone(),
                     })
                     .into()
             });
@@ -326,12 +334,15 @@ struct PageCell {
     index: usize,
     session: Session,
     hover_gap: State<Option<usize>>,
+    opener: FileOpener,
 }
 
 impl Component for PageCell {
     fn render(&self) -> impl IntoElement {
         let hover_gap = *self.hover_gap.read();
         let name = self.page.file_name().to_string();
+        let opener = self.opener.clone();
+        let path = self.path.clone();
 
         DragZone::new(self.page.id())
             .drag_element(
@@ -346,6 +357,13 @@ impl Component for PageCell {
                     .horizontal()
                     .width(Size::px(CELL_WIDTH))
                     .height(Size::px(CELL_HEIGHT))
+                    .on_pointer_down(move |event: Event<PointerEventData>| {
+                        if event.data().is_primary()
+                            && EventsCombos::<()>::pressed(event.global_location()).is_double()
+                        {
+                            opener.open(&path);
+                        }
+                    })
                     .child(gap_bar(hover_gap == Some(self.index)))
                     .child(
                         rect()
