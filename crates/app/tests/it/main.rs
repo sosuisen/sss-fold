@@ -1621,6 +1621,21 @@ fn pressing_cancel_closes_the_dialog_without_renaming() {
     assert!(label_center(&runner, CANCEL).is_none());
 }
 
+// Escキーを押すと、ダイアログが閉じ、ファイルの名前は変わらない。
+#[test]
+fn the_escape_key_closes_the_dialog_without_renaming() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+    replace_name(&mut runner, "sample-z");
+
+    runner.press_key(Key::Named(NamedKey::Escape));
+    runner.sync_and_update();
+
+    assert!(dir.path().join("sample-a.png").exists());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
 // 同じ名前のファイルがあるときは、ダイアログにその知らせが出て、ダイアログは閉じず、ファイルは変わらない。
 #[test]
 fn a_taken_name_is_told_in_the_dialog_which_stays_open() {
