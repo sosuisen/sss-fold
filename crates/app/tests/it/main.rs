@@ -1481,3 +1481,203 @@ fn clicking_two_pages_once_each_opens_nothing() {
 
     assert!(opened.borrow().is_empty());
 }
+
+const RENAME_ITEM: &str = "ファイル名を変更";
+const CANCEL: &str = "キャンセル";
+const NAME_TAKEN: &str = "同じ名前のファイルがあります";
+const NAME_INVALID: &str = "名前が空か、ファイル名に使えない文字があります";
+
+fn right_click(runner: &mut TestingRunner, cursor: (f64, f64)) {
+    runner.move_cursor(cursor);
+    for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
+        runner.send_event(PlatformEvent::Mouse {
+            name,
+            cursor: cursor.into(),
+            button: Some(MouseButton::Right),
+        });
+        runner.sync_and_update();
+    }
+}
+
+fn open_rename_dialog(runner: &mut TestingRunner, page: (f64, f64)) {
+    right_click(runner, page);
+    click_label(runner, RENAME_ITEM);
+}
+
+fn replace_name(runner: &mut TestingRunner, name: &str) {
+    runner.send_event(PlatformEvent::Keyboard {
+        name: KeyboardEventName::KeyDown,
+        key: Key::Character("a".into()),
+        code: Code::KeyA,
+        modifiers: Modifiers::CONTROL,
+    });
+    runner.sync_and_update();
+    runner.write_text(name);
+}
+
+fn press_enter(runner: &mut TestingRunner) {
+    runner.press_key(Key::Named(NamedKey::Enter));
+    runner.poll(Duration::from_millis(10), Duration::from_millis(100));
+}
+
+// ページを右クリックすると、「ファイル名を変更」のメニューが出る。
+#[test]
+fn right_clicking_a_page_shows_the_rename_menu() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    right_click(&mut runner, FIRST_PAGE);
+
+    assert!(label_center(&runner, RENAME_ITEM).is_some());
+}
+
+// ページのない所を右クリックしても、メニューは出ない。
+#[test]
+fn right_clicking_the_empty_stage_shows_no_menu() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    right_click(&mut runner, (600., 500.));
+
+    assert!(label_center(&runner, RENAME_ITEM).is_none());
+}
+
+// メニューの「ファイル名を変更」を選ぶと、メニューが閉じ、拡張子とOKとキャンセルのあるダイアログが出る。
+#[test]
+fn choosing_rename_closes_the_menu_and_shows_a_dialog_with_the_extension_ok_and_cancel() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    assert_eq!(count_labels(&runner, RENAME_ITEM), 1);
+    assert!(label_center(&runner, ".png").is_some());
+    assert!(label_center(&runner, "OK").is_some());
+    assert!(label_center(&runner, CANCEL).is_some());
+}
+
+// ダイアログの入力欄には、今の名前から拡張子を除いたものが入っている。文字を打つと、その末尾に足される。
+#[test]
+fn the_rename_dialog_starts_with_the_name_without_the_extension() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    runner.write_text("-x");
+    click_label(&mut runner, "OK");
+
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-a-x.png", "sample-b.png", "sample-c.png"]
+    );
+}
+
+// 名前を入れてOKを押すと、ファイルの名前が変わり、ページの位置は変わらず、ページの下の名前も変わって、ダイアログが閉じる。
+#[test]
+fn pressing_ok_renames_the_file_and_the_label_of_the_page_and_closes_the_dialog() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, (FIRST_PAGE.0 + 180., FIRST_PAGE.1));
+
+    replace_name(&mut runner, "sample-z");
+    click_label(&mut runner, "OK");
+
+    assert!(dir.path().join("sample-z.png").exists());
+    assert!(!dir.path().join("sample-b.png").exists());
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-a.png", "sample-z.png", "sample-c.png"]
+    );
+    assert!(label_center(&runner, "sample-z.png").is_some());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
+// Enterキーでも、名前が決まる。
+#[test]
+fn the_enter_key_renames_the_file() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample-z");
+    press_enter(&mut runner);
+
+    assert!(dir.path().join("sample-z.png").exists());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
+// キャンセルを押すと、ダイアログが閉じ、ファイルの名前は変わらない。
+#[test]
+fn pressing_cancel_closes_the_dialog_without_renaming() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+    replace_name(&mut runner, "sample-z");
+
+    click_label(&mut runner, CANCEL);
+
+    assert!(dir.path().join("sample-a.png").exists());
+    assert!(!dir.path().join("sample-z.png").exists());
+    assert!(label_center(&runner, CANCEL).is_none());
+}
+
+// 同じ名前のファイルがあるときは、ダイアログにその知らせが出て、ダイアログは閉じず、ファイルは変わらない。
+#[test]
+fn a_taken_name_is_told_in_the_dialog_which_stays_open() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample-b");
+    click_label(&mut runner, "OK");
+
+    assert!(label_center(&runner, NAME_TAKEN).is_some());
+    assert!(label_center(&runner, CANCEL).is_some());
+    assert_eq!(
+        page_names(dir.path()),
+        ["sample-a.png", "sample-b.png", "sample-c.png"]
+    );
+}
+
+// ファイル名に使えない文字のある名前では、ダイアログにその知らせが出て、ダイアログは閉じない。
+#[test]
+fn a_name_with_a_forbidden_character_is_told_in_the_dialog_which_stays_open() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample?");
+    click_label(&mut runner, "OK");
+
+    assert!(label_center(&runner, NAME_INVALID).is_some());
+    assert!(label_center(&runner, CANCEL).is_some());
+}
+
+// 前の知らせは、ダイアログを開き直すと残らない。
+#[test]
+fn the_notice_does_not_stay_when_the_dialog_opens_again() {
+    let dir = three_pages();
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+    replace_name(&mut runner, "sample-b");
+    click_label(&mut runner, "OK");
+    click_label(&mut runner, CANCEL);
+
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    assert!(label_center(&runner, NAME_TAKEN).is_none());
+}
+
+// .zineのページも、名前を変えられる。拡張子は.zineのままである。
+#[test]
+fn a_zine_page_is_renamed_with_its_extension_kept() {
+    let dir = TempDir::new().unwrap();
+    write_zine(dir.path(), "sample-a.zine");
+    let mut runner = launch(dir.path());
+    open_rename_dialog(&mut runner, FIRST_PAGE);
+
+    replace_name(&mut runner, "sample-z");
+    click_label(&mut runner, "OK");
+
+    assert_eq!(page_names(dir.path()), ["sample-z.zine"]);
+}
