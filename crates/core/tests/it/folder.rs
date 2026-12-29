@@ -224,3 +224,21 @@ fn opening_a_folder_lists_its_jpeg_bmp_gif_and_webp_files_as_pages() {
 
     assert_eq!(page_names(&folder), names);
 }
+
+// ページの名前を変えると、フォルダーのファイルの名前が変わる。拡張子とページの位置は変わらず、変えた名前が順序に保存される。
+#[test]
+fn renaming_a_page_renames_its_file_and_keeps_the_extension_and_the_place() {
+    let dir = TempDir::new().unwrap();
+    write_png(dir.path(), "sample-a.png");
+    write_png(dir.path(), "sample-b.png");
+    let mut folder = Folder::open(dir.path()).unwrap();
+    let first = folder.pages()[0].id();
+
+    folder.rename_page(first, "sample-z").unwrap();
+
+    assert_eq!(page_names(&folder), ["sample-z.png", "sample-b.png"]);
+    assert_eq!(folder.pages()[0].id(), first);
+    assert_eq!(png_names(dir.path()), ["sample-b.png", "sample-z.png"]);
+    let reopened = Folder::open(dir.path()).unwrap();
+    assert_eq!(page_names(&reopened), ["sample-z.png", "sample-b.png"]);
+}
